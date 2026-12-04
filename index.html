@@ -173,6 +173,20 @@
           <span id="baseCoordLabel">基準地点: -</span>
           <span class="text-blue-500" id="distModeNote">※直線距離で算出しています</span>
         </div>
+        <div class="mt-2 flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-bold text-gray-600">路線・駅:</span>
+          <input id="lineInput" list="lineList" placeholder="路線名（例: 山手線）" onfocus="loadStations()" onchange="onLineChange()" class="px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs w-36">
+          <datalist id="lineList"></datalist>
+          <select id="stationSelect" onchange="onStationChange()" class="px-2 py-1.5 border border-gray-300 rounded-lg text-xs w-32">
+            <option value="">駅を選択</option>
+          </select>
+          <input id="stationInput" list="stationList" placeholder="駅名で直接検索" onfocus="loadStations()" onchange="onStationInputChange()" class="px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs w-32">
+          <datalist id="stationList"></datalist>
+          <button type="button" id="walkClearBtn" onclick="clearStationWalk()" class="hidden px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white text-[11px] font-bold text-gray-700">徒歩圏内を解除</button>
+        </div>
+        <div id="stationInfo" class="hidden mt-1.5 text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
+          <span id="stationInfoText"></span>
+        </div>
       </div>
 
       <!-- 距離スライダー -->
@@ -470,6 +484,9 @@
     let baseCoords = null;
     let travelMode = localStorage.getItem("so_travel_mode") || "car";
     let roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
+    let stationWalk = null;
+    let stationsData = null;
+    let walkFetchState = { key: "", fetching: false, failed: false, done: false, rounds: 0 };
     let currentRegion = "all";
     let currentJobType = "all";
     let currentPref = "all";
@@ -972,10 +989,10 @@
       const n = document.getElementById("distModeNote");
       if (n) n.textContent = text;
       const l = document.getElementById("distLabelText");
-      if (l) l.textContent = text.includes("道路距離（") ? `指定距離（道路・${travelMode === "bike" ? "自転車" : "車"}）：` : "指定距離（直線）：";
+      if (l) l.textContent = stationWalk ? "指定距離（駅から徒歩）：" : (text.includes("道路距離（") ? `指定距離（道路・${travelMode === "bike" ? "自転車" : "車"}）：` : "指定距離（直線）：");
     }
     async function maybeFetchRoadDistances() {
-      if (!baseCoords) return;
+      if (!baseCoords || stationWalk) return;
       const key = roadBaseKey();
       if (roadFetchState.key !== key) roadFetchState = { key, fetching: false, failed: false, rounds: 0 };
       if (roadFetchState.fetching || roadFetchState.failed || roadFetchState.rounds >= 10) return;
@@ -1005,6 +1022,117 @@
         roadFetchState.fetching = false;
         roadFetchState.failed = true;
         setDistNote("※直線距離で算出しています（道路距離を取得できませんでした）");
+      }
+    }
+
+    // ===== 路線・駅検索と駅から徒歩600m圏内（徒歩ルート） =====
+    function normLineName(s) {
+      let m = String(s).match(/^\d+号線\((.+)\)$/); if (m) return m[1];
+      m = String(s).match(/^\d+号線(.+)$/); if (m) return m[1];
+      return s;
+    }
+    async function loadStations() {
+      if (stationsData) return;
+      try {
+        const r = await fetch("./stations.json", { cache: "no-cache" });
+        stationsData = await r.json();
+        for (const st of stationsData) {
+          st.lines = [...new Set((st.lines || []).map(normLineName))];
+        }
+        const lineSet = new Set();
+        stationsData.forEach(st => st.lines.forEach(l => lineSet.add(l)));
+        document.getElementById("lineList").innerHTML = [...lineSet].sort().map(l => `<option value="${escapeHtml(l)}">`).join("");
+        document.getElementById("stationList").innerHTML = stationsData.map(st => `<option value="${escapeHtml(st.name)}">`).join("");
+      } catch (e) { /* 駅データを読めない場合は路線検索だけ無効 */ }
+    }
+    function onLineChange() {
+      const line = document.getElementById("lineInput").value.trim();
+      const sel = document.getElementById("stationSelect");
+      sel.innerHTML = `<option value="">駅を選択</option>`;
+      if (!stationsData || !line) return;
+      stationsData.forEach((st, i) => {
+        if (st.lines.includes(line)) {
+          const o = document.createElement("option");
+          o.value = i;
+          o.textContent = `${st.name}（${st.pref}）`;
+          sel.appendChild(o);
+        }
+      });
+    }
+    function onStationChange() {
+      const sel = document.getElementById("stationSelect");
+      if (sel.value === "" || !stationsData) return;
+      const st = stationsData[parseInt(sel.value, 10)];
+      activateStation(st, document.getElementById("lineInput").value.trim());
+    }
+    function onStationInputChange() {
+      const name = document.getElementById("stationInput").value.trim();
+      if (!stationsData || !name) return;
+      const st = stationsData.find(s => s.name === name);
+      if (st) activateStation(st, "");
+    }
+    function activateStation(st, lineLabel) {
+      stationWalk = { name: st.name, lat: st.lat, lng: st.lng };
+      walkFetchState = { key: "", fetching: false, failed: false, done: false, rounds: 0 };
+      document.getElementById("stationInfo").classList.remove("hidden");
+      document.getElementById("stationInfoText").textContent = `${st.name}駅（${lineLabel || (st.lines || []).join("・")}）から徒歩600m圏内を表示中`;
+      document.getElementById("walkClearBtn").classList.remove("hidden");
+      document.getElementById("sortSelect").value = "distance";
+      setBaseLocation(st.lat, st.lng, `${st.name}駅`);
+    }
+    function clearStationWalk() {
+      stationWalk = null;
+      walkFetchState = { key: "", fetching: false, failed: false, done: false, rounds: 0 };
+      document.getElementById("stationInfo").classList.add("hidden");
+      document.getElementById("walkClearBtn").classList.add("hidden");
+      document.getElementById("lineInput").value = "";
+      document.getElementById("stationInput").value = "";
+      document.getElementById("stationSelect").innerHTML = `<option value="">駅を選択</option>`;
+      clearUnifiedSearch();
+    }
+    function walkKey() { return stationWalk ? `walk|${stationWalk.lat.toFixed(5)},${stationWalk.lng.toFixed(5)}` : ""; }
+    function effDist(job) {
+      if (stationWalk) {
+        const wk = (job._walk && job._walk.key === walkKey()) ? job._walk.km : null;
+        if (wk != null) return wk;
+      }
+      return job.distanceKm ?? 99999;
+    }
+    async function maybeFetchWalkDistances() {
+      if (!stationWalk || !baseCoords) return;
+      const key = walkKey();
+      if (walkFetchState.key !== key) walkFetchState = { key, fetching: false, failed: false, done: false, rounds: 0 };
+      if (walkFetchState.fetching || walkFetchState.failed || walkFetchState.done || walkFetchState.rounds >= 10) return;
+      const cands = allJobs
+        .filter(j => j.lat != null && j.lng != null && j.distanceKm != null && j.distanceKm <= 1.2 && !(j._walk && j._walk.key === key))
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+        .slice(0, 100);
+      if (cands.length === 0) {
+        walkFetchState.done = true;
+        setDistNote("※駅から徒歩600m圏内（徒歩ルート）で算出しています");
+        applyFilters();
+        return;
+      }
+      walkFetchState.fetching = true;
+      walkFetchState.rounds++;
+      setDistNote("※徒歩ルートを計算中…");
+      try {
+        const coords = [`${baseCoords.lng},${baseCoords.lat}`, ...cands.map(j => `${j.lng},${j.lat}`)].join(";");
+        const res = await fetch("https://routing.openstreetmap.de/routed-foot/table/v1/foot/" + coords + "?sources=0&annotations=distance");
+        const data = await res.json();
+        if (!data || data.code !== "Ok" || !data.distances || !data.distances[0]) throw new Error("osrm");
+        const row = data.distances[0];
+        cands.forEach((j, i) => {
+          const m = row[i + 1];
+          j._walk = { key, km: (m == null ? null : m / 1000) };
+        });
+        walkFetchState.fetching = false;
+        applyFilters();
+      } catch (e) {
+        walkFetchState.fetching = false;
+        walkFetchState.failed = true;
+        setDistNote("※徒歩ルートを取得できず、直線600mで代替しています");
+        applyFilters();
       }
     }
 
@@ -1360,7 +1488,16 @@
         if (startTs && (!job.timestamp || job.timestamp < startTs)) continue;
         if (endTs && (!job.timestamp || job.timestamp > endTs)) continue;
 
-        if (baseCoords && maxDist < 51) {
+        if (stationWalk) {
+          const wk = (job._walk && job._walk.key === walkKey()) ? job._walk.km : null;
+          if (walkFetchState.failed) {
+            if (job.distanceKm == null || job.distanceKm > 0.6) continue;
+          } else if (walkFetchState.done) {
+            if (wk == null || wk > 0.6) continue;
+          } else {
+            if (job.distanceKm == null || job.distanceKm > 1.2) continue;
+          }
+        } else if (baseCoords && maxDist < 51) {
           if (job.distanceKm == null || job.distanceKm > maxDist) continue;
         }
 
@@ -1368,7 +1505,7 @@
       }
 
       if (sortMode === "distance" && baseCoords) {
-        result.sort((a, b) => (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999));
+        result.sort((a, b) => effDist(a) - effDist(b));
       } else {
         result.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
       }
@@ -1376,6 +1513,7 @@
       filteredJobs = result;
       renderJobList();
       maybeFetchRoadDistances();
+      maybeFetchWalkDistances();
     }
 
     function showMoreJobs() {
@@ -1417,12 +1555,15 @@
           ? "bg-[#fcf0f8] text-[#be185d] border-[#f8cce8]"
           : (job.jobType === "介護" ? "bg-[#ecf4fc] text-[#1864d0] border-[#bcd8fc]" : "bg-[#f0f4f4] text-[#344050] border-gray-200");
 
-        const distBadge = (job.distanceKm != null)
-          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold"><i class="fa-solid fa-route text-[10px]"></i> ${job.distanceKm.toFixed(1)}km</span>`
+        const walkBadge = (stationWalk && job._walk && job._walk.key === walkKey() && job._walk.km != null)
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-person-walking text-[10px]"></i> 徒歩${Math.max(1, Math.round(job._walk.km * 1000 / 80))}分（${Math.round(job._walk.km * 1000)}m）</span>`
           : "";
+        const distBadge = walkBadge || ((job.distanceKm != null)
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold"><i class="fa-solid fa-route text-[10px]"></i> ${job.distanceKm.toFixed(1)}km</span>`
+          : "");
 
         const gmapLink = (job.lat != null && job.lng != null)
-          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${travelMode === "bike" ? "bicycling" : "driving"}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none px-2 py-1 rounded-md border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0] cursor-pointer">経路</a>`
+          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${stationWalk ? "walking" : (travelMode === "bike" ? "bicycling" : "driving")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none px-2 py-1 rounded-md border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0] cursor-pointer">経路</a>`
           : "";
 
         const shiftBadges = (job.shifts || []).map(s =>
