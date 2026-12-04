@@ -184,6 +184,7 @@
           <datalist id="stationList"></datalist>
           <button type="button" id="walkClearBtn" onclick="clearStationWalk()" class="hidden px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white text-[11px] font-bold text-gray-700">徒歩圏内を解除</button>
         </div>
+        <div id="stationLines" class="hidden mt-1.5 flex flex-wrap items-center gap-1.5"></div>
         <div id="stationInfo" class="hidden mt-1.5 text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
           <span id="stationInfoText"></span>
         </div>
@@ -1067,9 +1068,33 @@
     }
     function onStationInputChange() {
       const name = document.getElementById("stationInput").value.trim();
+      const wrap = document.getElementById("stationLines");
+      wrap.innerHTML = "";
+      wrap.classList.add("hidden");
       if (!stationsData || !name) return;
-      const st = stationsData.find(s => s.name === name);
-      if (st) activateStation(st, "");
+      const matches = [];
+      stationsData.forEach((s, i) => { if (s.name === name) matches.push([s, i]); });
+      if (matches.length === 0) return;
+      if (matches.length === 1 && matches[0][0].lines.length === 1) {
+        activateStation(matches[0][0], matches[0][0].lines[0]);
+        return;
+      }
+      // 駅名が決まったら、その駅の路線を自動で出す（タップで選択）
+      for (const [st, i] of matches) {
+        const label = document.createElement("span");
+        label.className = "text-[11px] font-bold text-gray-600";
+        label.textContent = `${st.name}駅（${st.pref}）:`;
+        wrap.appendChild(label);
+        for (const line of st.lines) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "px-2.5 py-1 rounded-full border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0]";
+          b.textContent = line;
+          b.onclick = () => activateStation(stationsData[i], line);
+          wrap.appendChild(b);
+        }
+      }
+      wrap.classList.remove("hidden");
     }
     function activateStation(st, lineLabel) {
       stationWalk = { name: st.name, lat: st.lat, lng: st.lng };
@@ -1083,6 +1108,7 @@
     function clearStationWalk() {
       stationWalk = null;
       walkFetchState = { key: "", fetching: false, failed: false, done: false, rounds: 0 };
+      document.getElementById("stationLines").classList.add("hidden");
       document.getElementById("stationInfo").classList.add("hidden");
       document.getElementById("walkClearBtn").classList.add("hidden");
       document.getElementById("lineInput").value = "";
