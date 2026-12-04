@@ -171,7 +171,7 @@
         </div>
         <div id="baseCoordInfo" class="hidden mt-1.5 text-[11px] text-[#1864d0] bg-[#ecf4fc] px-2.5 py-1 rounded-lg flex items-center justify-between">
           <span id="baseCoordLabel">基準地点: -</span>
-          <span class="text-blue-500">※直線距離で算出しています</span>
+          <span class="text-blue-500" id="distModeNote">※直線距離で算出しています</span>
         </div>
       </div>
 
@@ -179,8 +179,12 @@
       <div class="pt-1 pb-1 px-1">
         <div class="flex items-center justify-between text-xs font-bold text-gray-700 mb-2">
           <div class="flex items-center gap-2">
-            <span>指定距離（直線）：</span>
+            <span id="distLabelText">指定距離（直線）：</span>
             <span id="distanceBadge" class="text-[#1864d0] bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs">制限なし</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" id="modeCarBtn" onclick="setTravelMode('car')">車</button>
+            <button type="button" id="modeBikeBtn" onclick="setTravelMode('bike')">自転車</button>
           </div>
           <span id="sliderStatusText" class="text-gray-500 font-medium">全件表示中</span>
         </div>
@@ -464,6 +468,8 @@
     let selectedJobIds = new Set();
     let expandedNoteIds = new Set();
     let baseCoords = null;
+    let travelMode = localStorage.getItem("so_travel_mode") || "car";
+    let roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
     let currentRegion = "all";
     let currentJobType = "all";
     let currentPref = "all";
@@ -737,6 +743,7 @@
 
     async function initApp() {
       loadGithubConfigToForm();
+      updateTravelModeUI();
       try {
         // 1. まずローカルキャッシュ（IndexedDB）から即座に0.1秒で画面描画
         const cachedJobs = await idbGet("jobs_cache_v1");
@@ -935,6 +942,70 @@
                 Math.sin(dLon / 2) * Math.sin(dLon / 2);
       const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
       return R * c;
+    }
+
+    // ===== 道路距離（車/自転車）: 表示候補分だけ OSRM へ一括問い合わせ（無料・キー不要） =====
+    function roadBaseKey() { return baseCoords ? `${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${travelMode}` : ""; }
+    function roadEndpoint() {
+      return travelMode === "bike"
+        ? "https://routing.openstreetmap.de/routed-bike/table/v1/bike/"
+        : "https://router.project-osrm.org/table/v1/driving/";
+    }
+    function setTravelMode(m) {
+      if (m !== "car" && m !== "bike") return;
+      travelMode = m;
+      localStorage.setItem("so_travel_mode", m);
+      roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
+      lastBaseCoordKey = "";
+      updateTravelModeUI();
+      if (baseCoords) applyFilters();
+    }
+    function updateTravelModeUI() {
+      const car = document.getElementById("modeCarBtn"), bike = document.getElementById("modeBikeBtn");
+      if (!car || !bike) return;
+      const on = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-[#1864d0] text-white border-[#1864d0]";
+      const off = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-white text-gray-600 border-gray-300";
+      car.className = travelMode === "car" ? on : off;
+      bike.className = travelMode === "bike" ? on : off;
+    }
+    function setDistNote(text) {
+      const n = document.getElementById("distModeNote");
+      if (n) n.textContent = text;
+      const l = document.getElementById("distLabelText");
+      if (l) l.textContent = text.includes("道路距離（") ? `指定距離（道路・${travelMode === "bike" ? "自転車" : "車"}）：` : "指定距離（直線）：";
+    }
+    async function maybeFetchRoadDistances() {
+      if (!baseCoords) return;
+      const key = roadBaseKey();
+      if (roadFetchState.key !== key) roadFetchState = { key, fetching: false, failed: false, rounds: 0 };
+      if (roadFetchState.fetching || roadFetchState.failed || roadFetchState.rounds >= 10) return;
+      const win = filteredJobs.slice(0, displayLimit + 100);
+      const cands = win
+        .filter(j => j.lat != null && j.lng != null && !(j._road && j._road.key === key))
+        .sort((a, b) => (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999))
+        .slice(0, 100);
+      if (cands.length === 0) { setDistNote(`※道路距離（${travelMode === "bike" ? "自転車" : "車"}）で算出しています`); return; }
+      roadFetchState.fetching = true;
+      roadFetchState.rounds++;
+      setDistNote("※道路距離を計算中…");
+      try {
+        const coords = [`${baseCoords.lng},${baseCoords.lat}`, ...cands.map(j => `${j.lng},${j.lat}`)].join(";");
+        const res = await fetch(roadEndpoint() + coords + "?sources=0&annotations=distance");
+        const data = await res.json();
+        if (!data || data.code !== "Ok" || !data.distances || !data.distances[0]) throw new Error("osrm");
+        const row = data.distances[0];
+        cands.forEach((j, i) => {
+          const m = row[i + 1];
+          j._road = { key, km: (m == null ? null : m / 1000) };
+          if (j._road.km != null) j.distanceKm = j._road.km;
+        });
+        roadFetchState.fetching = false;
+        applyFilters();
+      } catch (e) {
+        roadFetchState.fetching = false;
+        roadFetchState.failed = true;
+        setDistNote("※直線距離で算出しています（道路距離を取得できませんでした）");
+      }
     }
 
     async function executeUnifiedSearch() {
@@ -1304,11 +1375,13 @@
 
       filteredJobs = result;
       renderJobList();
+      maybeFetchRoadDistances();
     }
 
     function showMoreJobs() {
       displayLimit += 100;
       renderJobList();
+      maybeFetchRoadDistances();
     }
 
     function renderJobList() {
@@ -1348,6 +1421,10 @@
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold"><i class="fa-solid fa-route text-[10px]"></i> ${job.distanceKm.toFixed(1)}km</span>`
           : "";
 
+        const gmapLink = (job.lat != null && job.lng != null)
+          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${travelMode === "bike" ? "bicycling" : "driving"}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none px-2 py-1 rounded-md border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0] cursor-pointer">経路</a>`
+          : "";
+
         const shiftBadges = (job.shifts || []).map(s =>
           `<span class="px-2 py-0.5 bg-[#f0f4f4] text-[#344050] rounded text-[11px] font-bold">${escapeHtml(s)}</span>`
         ).join("");
@@ -1383,6 +1460,7 @@
                   <i class="fa-solid fa-location-dot text-gray-400"></i>
                   <span>${escapeHtml(job._fullAddr || (job._fullAddr = formatFullAddress(job)))}</span>
                   <button type="button" class="flex-none px-2 py-1 rounded-md border border-gray-300 bg-white text-[11px] font-bold text-gray-700 cursor-pointer" onclick="event.stopPropagation(); copyJobAddress(this.previousElementSibling)">住所コピー</button>
+                  ${gmapLink}
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-1">
