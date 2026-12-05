@@ -188,8 +188,13 @@
           <span id="baseCoordLabel">基準地点: -</span>
           <span class="text-blue-500" id="distModeNote">※直線距離で算出しています</span>
         </div>
+        <div id="nearFilterRow" class="hidden mt-2 flex items-center gap-3 text-xs font-bold text-gray-700">
+          <span>駅から:</span>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near500" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('500', this.checked)"> 500m以内</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near1000" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('1000', this.checked)"> 1km以内</label>
+        </div>
         <button type="button" id="stationPanelToggle" onclick="toggleStationPanel()" class="hidden mt-2 w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">
-          <span id="stationPanelLabel">駅近の詳細（駅・路線・駅から距離）</span>
+          <span id="stationPanelLabel">駅近の詳細（駅・路線）</span>
           <span id="stationPanelChevron">▽ 開く</span>
         </button>
         <div id="stationPanelBody" class="hidden">
@@ -197,11 +202,6 @@
         <div id="stationLines" class="hidden mt-1.5 flex flex-wrap items-center gap-1.5"></div>
         <div id="stationInfo" class="hidden mt-1.5 text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
           <span id="stationInfoText"></span>
-        </div>
-        <div id="nearFilterRow" class="hidden mt-2 flex items-center gap-3 text-xs font-bold text-gray-700">
-          <span>駅から:</span>
-          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near500" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('500', this.checked)"> 500m以内</label>
-          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near1000" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('1000', this.checked)"> 1km以内</label>
         </div>
         </div>
       </div>
@@ -1333,7 +1333,7 @@
       const lab = document.getElementById("stationPanelLabel");
       if (lab) {
         const sel = (stationsData && selectedStations.length) ? selectedStations.map(i => stationsData[i].name + "駅").join("・") : "";
-        lab.textContent = sel ? `駅近の詳細（${sel}／駅から${near1000 ? "1km" : "500m"}以内）` : "駅近の詳細（駅・路線・駅から距離）";
+        lab.textContent = sel ? `駅近の詳細（${sel}）` : "駅近の詳細（駅・路線）";
       }
     }
     function jobTransit(job) {
