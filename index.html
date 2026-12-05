@@ -124,7 +124,7 @@
       </div>
 
       <div class="mt-6 flex justify-end gap-3">
-        <button type="button" onclick="closeCsvModal()" class="px-4 py-2 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] text-xs font-semibold rounded-lg transition">閉じる</button>
+        <button type="button" onclick="closeCsvModal()" class="px-4 py-2 bg-[#f0f4f4] text-[#344050] text-xs font-semibold rounded-lg transition">閉じる</button>
       </div>
     </div>
   </div>
@@ -269,10 +269,10 @@
           <button type="button" onclick="setJobFilter('all')" id="btnJobAll" class="px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#1864d0] text-white shadow-sm">
             全職種 <span id="countPillAll" class="ml-1 opacity-90 text-[11px]">0</span>
           </button>
-          <button type="button" onclick="setJobFilter('介護')" id="btnJobKaigo" class="px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050]">
+          <button type="button" onclick="setJobFilter('介護')" id="btnJobKaigo" class="px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#f0f4f4] text-[#344050]">
             介護 <span id="countPillKaigo" class="ml-1 text-[11px] text-gray-500">0</span>
           </button>
-          <button type="button" onclick="setJobFilter('看護')" id="btnJobKango" class="px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050]">
+          <button type="button" onclick="setJobFilter('看護')" id="btnJobKango" class="px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#f0f4f4] text-[#344050]">
             看護 <span id="countPillKango" class="ml-1 text-[11px] text-gray-500">0</span>
           </button>
         </div>
@@ -292,32 +292,32 @@
         <span class="text-xs font-bold text-gray-500 mr-1">雇用形態:</span>
         <button type="button" id="btnEmpHaken" onclick="toggleEmpChip(this, '派遣')" class="emp-chip px-3 py-1 bg-[#1864d0] text-white rounded-lg text-xs font-semibold transition">派遣</button>
         <button type="button" id="btnEmpTtp" onclick="toggleEmpChip(this, '紹介予定派遣')" class="emp-chip px-3 py-1 bg-[#1864d0] text-white rounded-lg text-xs font-semibold transition">紹介予定派遣</button>
-        <button type="button" id="btnEmpShokai" onclick="toggleEmpChip(this, '紹介')" class="emp-chip px-3 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">紹介</button>
+        <button type="button" id="btnEmpShokai" onclick="toggleEmpChip(this, '紹介')" class="emp-chip px-3 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">紹介</button>
       </div>
 
       <!-- シフトチップ -->
       <div class="flex flex-wrap items-center gap-1.5 pt-1">
         <span class="text-xs font-bold text-gray-500 mr-1">シフト:</span>
-        <button type="button" onclick="toggleChip(this, 'shift', '早出')" class="chip px-3 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">早出</button>
-        <button type="button" onclick="toggleChip(this, 'shift', '日勤')" class="chip px-3 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">日勤</button>
-        <button type="button" onclick="toggleChip(this, 'shift', '遅出')" class="chip px-3 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">遅出</button>
-        <button type="button" onclick="toggleChip(this, 'shift', '夜勤')" class="chip px-3 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">夜勤</button>
+        <button type="button" onclick="toggleChip(this, 'shift', '早出')" class="chip px-3 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">早出</button>
+        <button type="button" onclick="toggleChip(this, 'shift', '日勤')" class="chip px-3 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">日勤</button>
+        <button type="button" onclick="toggleChip(this, 'shift', '遅出')" class="chip px-3 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">遅出</button>
+        <button type="button" onclick="toggleChip(this, 'shift', '夜勤')" class="chip px-3 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">夜勤</button>
       </div>
 
       <!-- 施設形態チップ -->
       <div class="flex flex-wrap items-center gap-1.5 pt-1">
         <span class="text-xs font-bold text-gray-500 mr-1">施設形態:</span>
-        <button type="button" onclick="toggleChip(this, 'type', '特養')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">特養</button>
-        <button type="button" onclick="toggleChip(this, 'type', '老健')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">老健</button>
-        <button type="button" onclick="toggleChip(this, 'type', '有料')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">有料</button>
-        <button type="button" onclick="toggleChip(this, 'type', 'GH')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">GH</button>
-        <button type="button" onclick="toggleChip(this, 'type', 'サ高住')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">サ高住</button>
-        <button type="button" onclick="toggleChip(this, 'type', 'デイ')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">デイ</button>
-        <button type="button" onclick="toggleChip(this, 'type', 'ショート')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">ショート</button>
-        <button type="button" onclick="toggleChip(this, 'type', '訪問介護')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">訪問介護</button>
-        <button type="button" onclick="toggleChip(this, 'type', '訪問看護')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">訪問看護</button>
-        <button type="button" onclick="toggleChip(this, 'type', '病院')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">病院</button>
-        <button type="button" onclick="toggleChip(this, 'type', '小多機')" class="chip px-2.5 py-1 bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050] rounded-lg text-xs font-semibold transition">小多機</button>
+        <button type="button" onclick="toggleChip(this, 'type', '特養')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">特養</button>
+        <button type="button" onclick="toggleChip(this, 'type', '老健')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">老健</button>
+        <button type="button" onclick="toggleChip(this, 'type', '有料')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">有料</button>
+        <button type="button" onclick="toggleChip(this, 'type', 'GH')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">GH</button>
+        <button type="button" onclick="toggleChip(this, 'type', 'サ高住')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">サ高住</button>
+        <button type="button" onclick="toggleChip(this, 'type', 'デイ')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">デイ</button>
+        <button type="button" onclick="toggleChip(this, 'type', 'ショート')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">ショート</button>
+        <button type="button" onclick="toggleChip(this, 'type', '訪問介護')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">訪問介護</button>
+        <button type="button" onclick="toggleChip(this, 'type', '訪問看護')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">訪問看護</button>
+        <button type="button" onclick="toggleChip(this, 'type', '病院')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">病院</button>
+        <button type="button" onclick="toggleChip(this, 'type', '小多機')" class="chip px-2.5 py-1 bg-[#f0f4f4] text-[#344050] rounded-lg text-xs font-semibold transition">小多機</button>
       </div>
     </div>
 
@@ -1798,7 +1798,7 @@
         const btn = document.getElementById(id);
         btn.className = (k === type)
           ? "px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#1864d0] text-white shadow-sm"
-          : "px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#f0f4f4] hover:bg-[#e4e9ec] text-[#344050]";
+          : "px-3 py-1.5 rounded-full text-xs font-bold transition bg-[#f0f4f4] text-[#344050]";
       });
       applyFilters();
     }
@@ -1859,11 +1859,11 @@
     function toggleEmpChip(btn, val) {
       if (activeEmpTypes.has(val)) {
         activeEmpTypes.delete(val);
-        btn.classList.remove("bg-blue-600", "text-white");
+        btn.classList.remove("bg-blue-600", "text-white", "bg-[#1864d0]");
         btn.classList.add("bg-gray-100", "text-gray-700");
       } else {
         activeEmpTypes.add(val);
-        btn.classList.remove("bg-gray-100", "text-gray-700");
+        btn.classList.remove("bg-gray-100", "text-gray-700", "bg-[#f0f4f4]", "text-[#344050]");
         btn.classList.add("bg-blue-600", "text-white");
       }
       applyFilters();
@@ -1872,7 +1872,7 @@
     function toggleChip(btn, category, val) {
       const incSet = category === "shift" ? activeShifts : activeFacilityTypes;
       const excSet = category === "shift" ? excludedShifts : excludedFacilityTypes;
-      btn.classList.remove("bg-blue-600", "text-white", "bg-gray-100", "text-gray-700", "bg-gray-200", "text-gray-400", "line-through");
+      btn.classList.remove("bg-blue-600", "text-white", "bg-gray-100", "text-gray-700", "bg-gray-200", "text-gray-400", "line-through", "bg-[#f0f4f4]", "text-[#344050]");
       if (incSet.has(val)) {
         incSet.delete(val); excSet.add(val);
         btn.classList.add("bg-gray-200", "text-gray-400", "line-through");
