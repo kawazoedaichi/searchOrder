@@ -173,6 +173,11 @@
           <span id="baseCoordLabel">基準地点: -</span>
           <span class="text-blue-500" id="distModeNote">※直線距離で算出しています</span>
         </div>
+        <button type="button" id="stationPanelToggle" onclick="toggleStationPanel()" class="hidden mt-2 w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">
+          <span id="stationPanelLabel">駅近の詳細（駅・路線・駅から距離）</span>
+          <span id="stationPanelChevron">▽ 開く</span>
+        </button>
+        <div id="stationPanelBody" class="hidden">
         <div id="stationCandidates" class="hidden mt-2 flex flex-wrap items-center gap-1.5"></div>
         <div id="stationLines" class="hidden mt-1.5 flex flex-wrap items-center gap-1.5"></div>
         <div id="stationInfo" class="hidden mt-1.5 text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
@@ -182,6 +187,7 @@
           <span>駅から:</span>
           <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near500" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('500', this.checked)"> 500m以内</label>
           <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near1000" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('1000', this.checked)"> 1km以内</label>
+        </div>
         </div>
       </div>
 
@@ -494,13 +500,17 @@
     let near500 = localStorage.getItem("so_near_500") !== "0";
     let near1000 = localStorage.getItem("so_near_1000") === "1";
     if (!near500 && !near1000) near500 = true;
+    let stationPanelOpen = localStorage.getItem("so_station_panel") === "1";
     const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
     let currentRegion = "all";
     let currentJobType = "all";
     let currentPref = "all";
+    let excludedPrefs = new Set();
     let activeEmpTypes = new Set(["派遣", "紹介予定派遣"]);
     let activeShifts = new Set();
     let activeFacilityTypes = new Set();
+    let excludedShifts = new Set();
+    let excludedFacilityTypes = new Set();
     let displayLimit = 100;
 
     // 高精度マージ用：施設名・住所・番地・ビル名・漢数字・カタカナ・記号の表記ゆれを完全正規化
@@ -1277,6 +1287,7 @@
       }
       if (which === "500") { near500 = checked; localStorage.setItem("so_near_500", checked ? "1" : "0"); }
       else { near1000 = checked; localStorage.setItem("so_near_1000", checked ? "1" : "0"); }
+      updateStationPanel();
       applyFilters();
     }
     function updateNearFilterRow() {
@@ -1285,6 +1296,27 @@
       const a = document.getElementById("near500"); if (a) a.checked = near500;
       const b = document.getElementById("near1000"); if (b) b.checked = near1000;
       row.classList.toggle("hidden", !(travelMode === "station" && baseCoords && selectedStations.length > 0));
+      updateStationPanel();
+    }
+    function toggleStationPanel() {
+      stationPanelOpen = !stationPanelOpen;
+      localStorage.setItem("so_station_panel", stationPanelOpen ? "1" : "0");
+      updateStationPanel();
+    }
+    function updateStationPanel() {
+      const btn = document.getElementById("stationPanelToggle");
+      const body = document.getElementById("stationPanelBody");
+      if (!btn || !body) return;
+      const show = travelMode === "station" && baseCoords && candidateStations.length > 0;
+      btn.classList.toggle("hidden", !show);
+      body.classList.toggle("hidden", !(show && stationPanelOpen));
+      const ch = document.getElementById("stationPanelChevron");
+      if (ch) ch.textContent = stationPanelOpen ? "△ 閉じる" : "▽ 開く";
+      const lab = document.getElementById("stationPanelLabel");
+      if (lab) {
+        const sel = (stationsData && selectedStations.length) ? selectedStations.map(i => stationsData[i].name + "駅").join("・") : "";
+        lab.textContent = sel ? `駅近の詳細（${sel}／駅から${near1000 ? "1km" : "500m"}以内）` : "駅近の詳細（駅・路線・駅から距離）";
+      }
     }
     function jobTransit(job) {
       if (!transit || job.lat == null || job.lng == null) return null;
@@ -1639,7 +1671,10 @@
     }
 
     function setPrefFilter(pref) {
-      currentPref = pref;
+      if (pref === "all") { currentPref = "all"; excludedPrefs.clear(); }
+      else if (currentPref === pref) { currentPref = "all"; excludedPrefs.add(pref); }
+      else if (excludedPrefs.has(pref)) { excludedPrefs.delete(pref); }
+      else { currentPref = pref; }
       renderPrefPills();
       applyFilters();
     }
@@ -1663,7 +1698,8 @@
       let html = `<button type="button" onclick="setPrefFilter('all')" class="px-2.5 py-1 rounded-full font-bold transition ${currentPref === 'all' ? 'bg-gray-800 text-white' : 'bg-[#f0f4f4] text-[#485460] hover:bg-gray-200'}">全エリア</button>`;
       prefs.forEach(p => {
         const active = currentPref === p;
-        html += `<button type="button" onclick="setPrefFilter('${p}')" class="px-2.5 py-1 rounded-full font-bold transition ${active ? 'bg-[#1864d0] text-white' : 'bg-[#f0f4f4] text-[#344050] hover:bg-gray-200'}">${p} <span class="opacity-75 text-[10px]">${counts[p]}</span></button>`;
+        const excluded = excludedPrefs.has(p);
+        html += `<button type="button" onclick="setPrefFilter('${p}')" class="px-2.5 py-1 rounded-full font-bold transition ${excluded ? 'bg-gray-200 text-gray-400 line-through hover:bg-gray-300' : (active ? 'bg-[#1864d0] text-white' : 'bg-[#f0f4f4] text-[#344050] hover:bg-gray-200')}">${p} <span class="opacity-75 text-[10px]">${counts[p]}</span></button>`;
       });
       container.innerHTML = html;
     }
@@ -1682,14 +1718,17 @@
     }
 
     function toggleChip(btn, category, val) {
-      const targetSet = category === "shift" ? activeShifts : activeFacilityTypes;
-      if (targetSet.has(val)) {
-        targetSet.delete(val);
-        btn.classList.remove("bg-blue-600", "text-white");
+      const incSet = category === "shift" ? activeShifts : activeFacilityTypes;
+      const excSet = category === "shift" ? excludedShifts : excludedFacilityTypes;
+      btn.classList.remove("bg-blue-600", "text-white", "bg-gray-100", "text-gray-700", "bg-gray-200", "text-gray-400", "line-through");
+      if (incSet.has(val)) {
+        incSet.delete(val); excSet.add(val);
+        btn.classList.add("bg-gray-200", "text-gray-400", "line-through");
+      } else if (excSet.has(val)) {
+        excSet.delete(val);
         btn.classList.add("bg-gray-100", "text-gray-700");
       } else {
-        targetSet.add(val);
-        btn.classList.remove("bg-gray-100", "text-gray-700");
+        incSet.add(val);
         btn.classList.add("bg-blue-600", "text-white");
       }
       applyFilters();
@@ -1779,6 +1818,7 @@
         if (currentRegion === "関東" && !KANTO_PREFS.includes(job.pref)) continue;
         if (currentRegion === "関西" && !KANSAI_PREFS.includes(job.pref)) continue;
         if (currentPref !== "all" && job.pref !== currentPref) continue;
+        if (excludedPrefs.size > 0 && job.pref && excludedPrefs.has(job.pref)) continue;
         if (currentJobType !== "all") {
           const jTypes = job.jobTypes || [job.jobType];
           if (!jTypes.includes(currentJobType)) continue;
@@ -1792,9 +1832,15 @@
         if (activeShifts.size > 0) {
           if (!job.shifts.some(s => activeShifts.has(s))) continue;
         }
+        if (excludedShifts.size > 0) {
+          if (job.shifts.some(s => excludedShifts.has(s))) continue;
+        }
 
         if (activeFacilityTypes.size > 0) {
           if (!Array.from(activeFacilityTypes).some(ft => matchFacilityType(job.facilityType, ft))) continue;
+        }
+        if (excludedFacilityTypes.size > 0) {
+          if (Array.from(excludedFacilityTypes).some(ft => matchFacilityType(job.facilityType, ft))) continue;
         }
 
         if (startTs && (!job.timestamp || job.timestamp < startTs)) continue;
@@ -2232,10 +2278,13 @@
       if (bShokai) { bShokai.classList.remove("bg-blue-600", "text-white"); bShokai.classList.add("bg-gray-100", "text-gray-700"); }
       activeShifts.clear();
       activeFacilityTypes.clear();
+      excludedShifts.clear();
+      excludedFacilityTypes.clear();
+      excludedPrefs.clear();
       document.getElementById("dateStart").value = "";
       document.getElementById("dateEnd").value = "";
       document.querySelectorAll(".chip").forEach(c => {
-        c.classList.remove("bg-blue-600", "text-white");
+        c.classList.remove("bg-blue-600", "text-white", "bg-gray-200", "text-gray-400", "line-through");
         c.classList.add("bg-gray-100", "text-gray-700");
       });
       setRegionFilter("all");
