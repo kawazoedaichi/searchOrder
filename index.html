@@ -225,7 +225,7 @@
         </div>
 
         <div class="relative w-full">
-          <input type="range" id="distanceRange" min="1" max="50" value="50" step="1"
+          <input type="range" id="distanceRange" min="1" max="50" value="5" step="1"
                  class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-thumb touch-range focus:outline-none"
                  oninput="onDistanceRangeInput(this.value)">
           <div id="sliderScale" class="relative h-5 text-[10px] sm:text-xs text-gray-400 mt-2 font-semibold select-none">
@@ -1545,14 +1545,14 @@
       if (!r || !scale) return;
       if (kmScaleHtml === null) kmScaleHtml = scale.innerHTML;
       if (travelMode === "station") {
-        r.min = 1; r.max = TIME_STEPS.length; r.value = TIME_STEPS.length;
+        r.min = 1; r.max = TIME_STEPS.length; r.value = 4;
         scale.innerHTML = TIME_STEPS.map((t, i) => i === 0
           ? `<span class="absolute left-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(1)">${t}分</span>`
           : (i === TIME_STEPS.length - 1
             ? `<span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(${i + 1})">${t}分</span>`
             : `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: ${i * 12.5}%" onclick="setDistancePreset(${i + 1})">${t}</span>`)).join("");
       } else {
-        r.min = 1; r.max = 50; r.value = 50;
+        r.min = 1; r.max = 50; r.value = 5;
         scale.innerHTML = kmScaleHtml;
       }
       onDistanceRangeInput(r.value, false);
@@ -1745,7 +1745,7 @@
       selectedStations = [];
       transit = null;
       renderStationUI();
-      if (travelMode === "station") setDistancePreset(TIME_STEPS.length); else setDistancePreset(50);
+      if (travelMode === "station") setDistancePreset(4); else setDistancePreset(5);
       document.getElementById("sortSelect").value = "newest";
       applyFilters();
     }
