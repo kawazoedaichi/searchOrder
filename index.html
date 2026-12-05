@@ -178,6 +178,11 @@
         <div id="stationInfo" class="hidden mt-1.5 text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
           <span id="stationInfoText"></span>
         </div>
+        <div id="nearFilterRow" class="hidden mt-2 flex items-center gap-3 text-xs font-bold text-gray-700">
+          <span>駅から:</span>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near500" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('500', this.checked)"> 500m以内</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near1000" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('1000', this.checked)"> 1km以内</label>
+        </div>
       </div>
 
       <!-- 距離スライダー -->
@@ -486,6 +491,8 @@
     let stationGrid = null;
     let transit = null;
     let allowedLines = null;
+    let near500 = localStorage.getItem("so_near_500") !== "0";
+    let near1000 = localStorage.getItem("so_near_1000") === "1";
     const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
     let currentRegion = "all";
     let currentJobType = "all";
@@ -981,8 +988,9 @@
       setDistNote(m === "station" ? "※電車で計算しています（バスは含みません）" : "※直線距離で算出しています");
       if (m === "station") {
         document.getElementById("sortSelect").value = "distance";
-        loadStations().then(() => { if (baseCoords && candidateStations.length === 0) autoPickStations(); applyFilters(); });
+        loadStations().then(() => { if (baseCoords && candidateStations.length === 0) autoPickStations(); renderStationUI(); applyFilters(); });
       }
+      updateNearFilterRow();
       if (baseCoords) applyFilters();
     }
     function updateTravelModeUI() {
@@ -1241,6 +1249,37 @@
       transit.routeCache[i] = result;
       return result;
     }
+    function jobNearMeters(job) {
+      if (job._nearM !== undefined) return job._nearM;
+      let m = null;
+      const entry = (facilityStations && job._fullAddr && facilityStations.byAddr) ? facilityStations.byAddr[job._fullAddr] : null;
+      if (entry && Array.isArray(entry.st) && entry.st.length) m = entry.st[0][1];
+      else if (stationsData && job.lat != null && job.lng != null) {
+        const near = stationsNear(job.lat, job.lng, 1.0);
+        if (near.length) m = Math.round(near[0].d * 1000);
+      }
+      if (entry || stationsData) job._nearM = m;
+      return m;
+    }
+    function passesNearFilter(job) {
+      if (!near500 && !near1000) return true;
+      if (!stationsData && !(facilityStations && facilityStations.byAddr)) return true;
+      const threshold = near1000 ? 1000 : 500;
+      const m = jobNearMeters(job);
+      return m != null && m <= threshold;
+    }
+    function toggleNearFilter(which, checked) {
+      if (which === "500") { near500 = checked; localStorage.setItem("so_near_500", checked ? "1" : "0"); }
+      else { near1000 = checked; localStorage.setItem("so_near_1000", checked ? "1" : "0"); }
+      applyFilters();
+    }
+    function updateNearFilterRow() {
+      const row = document.getElementById("nearFilterRow");
+      if (!row) return;
+      const a = document.getElementById("near500"); if (a) a.checked = near500;
+      const b = document.getElementById("near1000"); if (b) b.checked = near1000;
+      row.classList.toggle("hidden", !(travelMode === "station" && baseCoords && selectedStations.length > 0));
+    }
     function jobTransit(job) {
       if (!transit || job.lat == null || job.lng == null) return null;
       if (job._transit && job._transit.key === transit.key) return job._transit;
@@ -1293,6 +1332,7 @@
       if (!wrap || !linesWrap || !info) return;
       if (!stationsData || !baseCoords || candidateStations.length === 0) {
         wrap.classList.add("hidden"); linesWrap.classList.add("hidden"); info.classList.add("hidden");
+        updateNearFilterRow();
         return;
       }
       wrap.innerHTML = "";
@@ -1339,6 +1379,7 @@
       } else {
         info.classList.add("hidden");
       }
+      updateNearFilterRow();
     }
     function toggleStation(i) {
       const k = selectedStations.indexOf(i);
@@ -1755,6 +1796,7 @@
 
         if (travelMode === "station") {
           if (baseCoords && selectedStations.length > 0) {
+            if (!passesNearFilter(job)) continue;
             const lim = currentLimit();
             if (lim !== Infinity) {
               const t = jobTransit(job);
