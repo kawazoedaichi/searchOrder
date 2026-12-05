@@ -1294,11 +1294,16 @@
       if (entry || stationsData) job._nearM = m;
       return m;
     }
+    function jobRouteNearMeters(job) {
+      const t = (travelMode === "station" && transit) ? jobTransit(job) : null;
+      if (t && t.walkM != null) return t.walkM;
+      return jobNearMeters(job);
+    }
     function passesNearFilter(job) {
       if (!near500 && !near1000) return true;
       if (!stationsData && !(facilityStations && facilityStations.byAddr)) return true;
       const threshold = near1000 ? 1000 : 500;
-      const m = jobNearMeters(job);
+      const m = jobRouteNearMeters(job);
       return m != null && m <= threshold;
     }
     function toggleNearFilter(which, checked) {
@@ -1887,7 +1892,7 @@
           if (!passesCommonFilters(job, startTs, endTs)) continue;
           const t = jobTransit(job);
           if (!t || t.min == null) continue;
-          const nm = jobNearMeters(job);
+          const nm = jobRouteNearMeters(job);
           const nearOk = nm != null && ((near500 && nm <= 500) || (near1000 && nm <= 1000));
           if (!nearOk) { if (curLim === Infinity || t.min <= curLim) { countNoNear++; if (!near1000 && nm != null && nm <= 1000) countNear1k++; } continue; }
           countInf++;
