@@ -225,16 +225,16 @@
         </div>
 
         <div class="relative w-full">
-          <input type="range" id="distanceRange" min="1" max="51" value="51" step="1"
+          <input type="range" id="distanceRange" min="1" max="50" value="50" step="1"
                  class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-thumb touch-range focus:outline-none"
                  oninput="onDistanceRangeInput(this.value)">
           <div id="sliderScale" class="relative h-5 text-[10px] sm:text-xs text-gray-400 mt-2 font-semibold select-none">
             <span class="absolute left-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(1)">1km</span>
-            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 18%" onclick="setDistancePreset(10)">10</span>
-            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 38%" onclick="setDistancePreset(20)">20</span>
-            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 58%" onclick="setDistancePreset(30)">30</span>
-            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 78%" onclick="setDistancePreset(40)">40</span>
-            <span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(51)">制限なし</span>
+            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 20%" onclick="setDistancePreset(10)">10</span>
+            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 40%" onclick="setDistancePreset(20)">20</span>
+            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 60%" onclick="setDistancePreset(30)">30</span>
+            <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 80%" onclick="setDistancePreset(40)">40</span>
+            <span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(50)">50</span>
           </div>
         </div>
       </div>
@@ -1552,7 +1552,7 @@
             ? `<span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(${i + 1})">${t}分</span>`
             : `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: ${i * 12.5}%" onclick="setDistancePreset(${i + 1})">${t}</span>`)).join("");
       } else {
-        r.min = 1; r.max = 51; r.value = 51;
+        r.min = 1; r.max = 50; r.value = 50;
         scale.innerHTML = kmScaleHtml;
       }
       onDistanceRangeInput(r.value, false);
@@ -1560,7 +1560,7 @@
     function currentLimit() {
       const v = parseInt(document.getElementById("distanceRange").value, 10);
       if (travelMode === "station") return TIME_STEPS[Math.min(Math.max(v, 1), TIME_STEPS.length) - 1];
-      return v >= 51 ? Infinity : v;
+      return v;
     }
 
 
@@ -1726,7 +1726,7 @@
       const rangeEl = document.getElementById("distanceRange");
       if (travelMode === "station") {
         if (parseInt(rangeEl.value, 10) >= TIME_STEPS.length) { rangeEl.value = 4; onDistanceRangeInput(4, false); }
-      } else if (parseInt(rangeEl.value, 10) >= 51) {
+      } else if (parseInt(rangeEl.value, 10) >= 50) {
         rangeEl.value = 5;
         onDistanceRangeInput(5, false);
       }
@@ -1745,7 +1745,7 @@
       selectedStations = [];
       transit = null;
       renderStationUI();
-      if (travelMode === "station") setDistancePreset(TIME_STEPS.length); else setDistancePreset(51);
+      if (travelMode === "station") setDistancePreset(TIME_STEPS.length); else setDistancePreset(50);
       document.getElementById("sortSelect").value = "newest";
       applyFilters();
     }
@@ -1759,9 +1759,6 @@
         const st = TIME_STEPS[Math.min(Math.max(num, 1), TIME_STEPS.length) - 1];
         badge.textContent = `${st}分`;
         status.textContent = `約${st}分以内`;
-      } else if (num >= 51) {
-        badge.textContent = "制限なし";
-        status.textContent = "全件表示中";
       } else {
         badge.textContent = `${num}km`;
         status.textContent = `${num}km以内`;
@@ -2020,18 +2017,18 @@
         }
       } else if (travelMode !== "station") {
         const cur = parseInt(document.getElementById("distanceRange").value, 10);
-        if (cur < 51) {
-          const steps = [10, 15, 20, 30, 51].filter(s => s > cur);
+        if (cur < 50) {
+          const steps = [10, 15, 20, 30, 40, 50].filter(s => s > cur);
           const counts = {}; steps.forEach(s => counts[s] = 0);
           for (const job of allJobs) {
             if (!passesCommonFilters(job, startTs, endTs)) continue;
             if (job.distanceKm == null) continue;
-            for (const s of steps) if (s === 51 || job.distanceKm <= s) counts[s]++;
+            for (const s of steps) if (job.distanceKm <= s) counts[s]++;
           }
           const hit = steps.find(s => counts[s] > 0);
           if (hit) {
             noDataWidenTarget = hit;
-            label = hit === 51 ? `制限なしにする（${counts[hit]}件）` : `${hit}kmに広げる（${counts[hit]}件）`;
+            label = `${hit}kmに広げる（${counts[hit]}件）`;
             reason = `現在の${cur}km以内では0件でした。`;
           }
         }
@@ -2077,7 +2074,7 @@
               if (!t || t.min == null || t.min > lim) continue;
             }
           }
-        } else if (baseCoords && maxDist < 51) {
+        } else if (baseCoords) {
           if (job.distanceKm == null || job.distanceKm > maxDist) continue;
         }
 
