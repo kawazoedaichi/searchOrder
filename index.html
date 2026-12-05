@@ -1471,7 +1471,7 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = on
-          ? "px-2.5 py-1 rounded-full border border-emerald-600 bg-emerald-600 text-white text-[11px] font-bold"
+          ? "px-2.5 py-1 rounded-full border border-[#1864d0] bg-[#1864d0] text-white text-[11px] font-bold"
           : "px-2.5 py-1 rounded-full border border-gray-300 bg-gray-100 text-gray-400 text-[11px] font-bold line-through";
         b.textContent = l;
         b.onclick = () => toggleLineAllowed(l);
@@ -2122,8 +2122,8 @@
         const walkOnly = tInfo && tInfo.min != null && tInfo.org && tInfo.org === tInfo.st && (tInfo.min - tInfo.walkMin) < 1;
         const transitBadge = (tInfo && tInfo.min != null)
           ? (walkOnly
-            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-person-walking text-[10px]"></i> ${escapeHtml(tInfo.st)}駅から徒歩${(tInfo.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.walkMin))}分）</span>`
-            : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-train text-[10px]"></i> ${tInfo.route ? escapeHtml(tInfo.route) + " " : (tInfo.org ? escapeHtml(tInfo.org) + "駅から" : "")}約${Math.round(tInfo.min)}分（${escapeHtml(tInfo.st)}駅から徒歩${(tInfo.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.walkMin))}分））</span>`)
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-[#1864d0] border border-blue-200 text-xs font-extrabold"><i class="fa-solid fa-person-walking text-[10px]"></i> ${escapeHtml(tInfo.st)}駅から徒歩${(tInfo.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.walkMin))}分）</span>`
+            : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-[#1864d0] border border-blue-200 text-xs font-extrabold"><i class="fa-solid fa-train text-[10px]"></i> ${tInfo.route ? escapeHtml(tInfo.route) + " " : (tInfo.org ? escapeHtml(tInfo.org) + "駅から" : "")}約${Math.round(tInfo.min)}分（${escapeHtml(tInfo.st)}駅から徒歩${(tInfo.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.walkMin))}分））</span>`)
           : "";
         const altBadge = (tInfo && tInfo.alt)
           ? `<div class="mt-1"><label onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-50 text-gray-600 border border-gray-200 text-[11px] font-bold cursor-pointer"><input type="checkbox" ${altRouteJobIds.has(job.id) ? "checked" : ""} onchange="toggleAltRoute('${job.id}', this.checked)" class="w-3.5 h-3.5 accent-[#1864d0] cursor-pointer"> 別ルート: ${tInfo.alt.route ? escapeHtml(tInfo.alt.route) + " " : (tInfo.alt.org ? escapeHtml(tInfo.alt.org) + "駅から" : "")}約${Math.round(tInfo.alt.min)}分（${escapeHtml(tInfo.alt.st)}駅から徒歩${(tInfo.alt.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.alt.walkMin))}分））</label></div>`
