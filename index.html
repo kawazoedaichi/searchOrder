@@ -493,6 +493,7 @@
     let allowedLines = null;
     let near500 = localStorage.getItem("so_near_500") !== "0";
     let near1000 = localStorage.getItem("so_near_1000") === "1";
+    if (!near500 && !near1000) near500 = true;
     const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
     let currentRegion = "all";
     let currentJobType = "all";
@@ -1269,6 +1270,11 @@
       return m != null && m <= threshold;
     }
     function toggleNearFilter(which, checked) {
+      if (!checked && ((which === "500" && !near1000) || (which === "1000" && !near500))) {
+        const el = document.getElementById(which === "500" ? "near500" : "near1000");
+        if (el) el.checked = true;
+        return;
+      }
       if (which === "500") { near500 = checked; localStorage.setItem("so_near_500", checked ? "1" : "0"); }
       else { near1000 = checked; localStorage.setItem("so_near_1000", checked ? "1" : "0"); }
       applyFilters();
