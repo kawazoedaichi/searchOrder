@@ -1349,25 +1349,26 @@
       if (!transit || job.lat == null || job.lng == null) return null;
       if (job._transit && job._transit.key === transit.key) return job._transit;
       let best = null;
+      let nearestOpt = null;
       const entry = (facilityStations && job._fullAddr && facilityStations.byAddr) ? facilityStations.byAddr[job._fullAddr] : null;
+      const mkOpt = (i, w) => { const r = transit.ride[i]; if (!isFinite(r)) return null; return { min: r + w, st: stationsData[i].name, walkMin: w, walkM: Math.round(w * 80), route: buildRoute(i), org: (transit.origin && transit.origin[i] >= 0) ? stationsData[transit.origin[i]].name : null }; };
       if (entry && Array.isArray(entry.st)) {
         for (const [i, m] of entry.st) {
-          const r = transit.ride[i];
-          if (!isFinite(r)) continue;
-          const w = walkMinutes(m / 1000);
-          const tot = r + w;
-          if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w, walkM: Math.round(w * 80), route: buildRoute(i), org: (transit.origin && transit.origin[i] >= 0) ? stationsData[transit.origin[i]].name : null };
+          const o = mkOpt(i, walkMinutes(m / 1000));
+          if (!o) continue;
+          if (!nearestOpt) nearestOpt = o;
+          if (!best || o.min < best.min) best = o;
         }
       } else {
         for (const { i, d } of stationsNear(job.lat, job.lng, 2.0)) {
-          const r = transit.ride[i];
-          if (!isFinite(r)) continue;
-          const w = walkMinutes(d);
-          const tot = r + w;
-          if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w, walkM: Math.round(w * 80), route: buildRoute(i), org: (transit.origin && transit.origin[i] >= 0) ? stationsData[transit.origin[i]].name : null };
+          const o = mkOpt(i, walkMinutes(d));
+          if (!o) continue;
+          if (!nearestOpt) nearestOpt = o;
+          if (!best || o.min < best.min) best = o;
         }
       }
-      job._transit = best || { key: transit.key, min: null, st: null, walkMin: null, walkM: null, route: null, org: null };
+      if (best) { best.key = transit.key; best.alt = (nearestOpt && nearestOpt.st !== best.st) ? nearestOpt : null; }
+      job._transit = best || { key: transit.key, min: null, st: null, walkMin: null, walkM: null, route: null, org: null, alt: null };
       return job._transit;
     }
     function effDist(job) {
@@ -2037,6 +2038,9 @@
             ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-person-walking text-[10px]"></i> ${escapeHtml(tInfo.st)}駅から徒歩${(tInfo.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.walkMin))}分）</span>`
             : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-train text-[10px]"></i> ${tInfo.route ? escapeHtml(tInfo.route) + " " : (tInfo.org ? escapeHtml(tInfo.org) + "駅から" : "")}約${Math.round(tInfo.min)}分（${escapeHtml(tInfo.st)}駅から徒歩${(tInfo.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.walkMin))}分））</span>`)
           : "";
+        const altBadge = (tInfo && tInfo.alt)
+          ? `<div class="mt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-50 text-gray-600 border border-gray-200 text-[11px] font-bold"><i class="fa-solid fa-train text-[9px]"></i> 別ルート: ${tInfo.alt.route ? escapeHtml(tInfo.alt.route) + " " : (tInfo.alt.org ? escapeHtml(tInfo.alt.org) + "駅から" : "")}約${Math.round(tInfo.alt.min)}分（${escapeHtml(tInfo.alt.st)}駅から徒歩${(tInfo.alt.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.alt.walkMin))}分））</span></div>`
+          : "";
         const distBadge = transitBadge || ((job.distanceKm != null)
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold"><i class="fa-solid fa-route text-[10px]"></i> ${job.distanceKm.toFixed(1)}km</span>`
           : "");
@@ -2069,7 +2073,7 @@
                   <span class="px-2 py-0.5 rounded-md border text-[11px] font-extrabold ${jobBadgeColor}">${escapeHtml(job.jobType || "その他")}</span>
                   ${empBadgesHtml}
                   <span class="px-2 py-0.5 rounded-md bg-[#f0f4f4] text-[#485460] text-[11px] font-semibold">${escapeHtml(job.facilityType || "施設")}</span>
-                  ${distBadge}
+                  ${distBadge}${altBadge}
                   <span class="ml-auto text-[11px] text-gray-500 font-semibold">${escapeHtml(job._boDateText || (job._boDateText = formatBoDateDisplay(job.date, job.timestamp)))}</span>
                 </div>
                 <div class="flex items-start gap-1.5 mb-1">
