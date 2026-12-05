@@ -173,17 +173,7 @@
           <span id="baseCoordLabel">基準地点: -</span>
           <span class="text-blue-500" id="distModeNote">※直線距離で算出しています</span>
         </div>
-        <div class="mt-2 flex flex-wrap items-center gap-1.5">
-          <span class="text-xs font-bold text-gray-600">路線・駅:</span>
-          <input id="lineInput" list="lineList" placeholder="路線名（例: 山手線）" onfocus="loadStations()" onchange="onLineChange()" class="px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs w-36">
-          <datalist id="lineList"></datalist>
-          <select id="stationSelect" onchange="onStationChange()" class="px-2 py-1.5 border border-gray-300 rounded-lg text-xs w-32">
-            <option value="">駅を選択</option>
-          </select>
-          <input id="stationInput" list="stationList" placeholder="駅名で直接検索" onfocus="loadStations()" onchange="onStationInputChange()" class="px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs w-32">
-          <datalist id="stationList"></datalist>
-          <button type="button" id="walkClearBtn" onclick="clearStationWalk()" class="hidden px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white text-[11px] font-bold text-gray-700">徒歩圏内を解除</button>
-        </div>
+        <div id="stationCandidates" class="hidden mt-2 flex flex-wrap items-center gap-1.5"></div>
         <div id="stationLines" class="hidden mt-1.5 flex flex-wrap items-center gap-1.5"></div>
         <div id="stationInfo" class="hidden mt-1.5 text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg">
           <span id="stationInfoText"></span>
@@ -200,6 +190,7 @@
           <div class="flex items-center gap-1">
             <button type="button" id="modeCarBtn" onclick="setTravelMode('car')">車</button>
             <button type="button" id="modeBikeBtn" onclick="setTravelMode('bike')">自転車</button>
+            <button type="button" id="modeStationBtn" onclick="setTravelMode('station')">駅近</button>
           </div>
           <span id="sliderStatusText" class="text-gray-500 font-medium">全件表示中</span>
         </div>
@@ -208,7 +199,7 @@
           <input type="range" id="distanceRange" min="1" max="51" value="51" step="1"
                  class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-thumb touch-range focus:outline-none"
                  oninput="onDistanceRangeInput(this.value)">
-          <div class="relative h-5 text-[10px] sm:text-xs text-gray-400 mt-2 font-semibold select-none">
+          <div id="sliderScale" class="relative h-5 text-[10px] sm:text-xs text-gray-400 mt-2 font-semibold select-none">
             <span class="absolute left-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(1)">1km</span>
             <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 18%" onclick="setDistancePreset(10)">10</span>
             <span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 38%" onclick="setDistancePreset(20)">20</span>
@@ -484,10 +475,15 @@
     let expandedNoteIds = new Set();
     let baseCoords = null;
     let travelMode = localStorage.getItem("so_travel_mode") || "car";
+    if (!["car", "bike", "station"].includes(travelMode)) travelMode = "car";
     let roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
-    let stationWalk = null;
     let stationsData = null;
-    let walkFetchState = { key: "", fetching: false, failed: false, done: false, rounds: 0 };
+    let candidateStations = [];
+    let selectedStations = [];
+    let railGraph = null;
+    let stationGrid = null;
+    let transit = null;
+    const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
     let currentRegion = "all";
     let currentJobType = "all";
     let currentPref = "all";
@@ -762,6 +758,7 @@
     async function initApp() {
       loadGithubConfigToForm();
       updateTravelModeUI();
+      if (travelMode === "station") setupSliderForMode();
       try {
         // 1. まずローカルキャッシュ（IndexedDB）から即座に0.1秒で画面描画
         const cachedJobs = await idbGet("jobs_cache_v1");
@@ -970,30 +967,39 @@
         : "https://router.project-osrm.org/table/v1/driving/";
     }
     function setTravelMode(m) {
-      if (m !== "car" && m !== "bike") return;
+      if (!["car", "bike", "station"].includes(m)) return;
       travelMode = m;
       localStorage.setItem("so_travel_mode", m);
       roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
+      transit = null;
       lastBaseCoordKey = "";
       updateTravelModeUI();
+      setupSliderForMode();
+      if (m === "station") {
+        document.getElementById("sortSelect").value = "distance";
+        loadStations().then(() => { if (baseCoords && candidateStations.length === 0) autoPickStations(); applyFilters(); });
+      }
       if (baseCoords) applyFilters();
     }
     function updateTravelModeUI() {
-      const car = document.getElementById("modeCarBtn"), bike = document.getElementById("modeBikeBtn");
-      if (!car || !bike) return;
+      const car = document.getElementById("modeCarBtn"), bike = document.getElementById("modeBikeBtn"), stn = document.getElementById("modeStationBtn");
+      if (!car || !bike || !stn) return;
       const on = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-[#1864d0] text-white border-[#1864d0]";
       const off = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-white text-gray-600 border-gray-300";
       car.className = travelMode === "car" ? on : off;
       bike.className = travelMode === "bike" ? on : off;
+      stn.className = travelMode === "station" ? on : off;
+      const l = document.getElementById("distLabelText");
+      if (l) l.textContent = travelMode === "station" ? "指定時間（駅近）：" : "指定距離：";
     }
     function setDistNote(text) {
       const n = document.getElementById("distModeNote");
       if (n) n.textContent = text;
       const l = document.getElementById("distLabelText");
-      if (l) l.textContent = stationWalk ? "指定距離（駅から徒歩）：" : (text.includes("道路距離（") ? `指定距離（道路・${travelMode === "bike" ? "自転車" : "車"}）：` : "指定距離（直線）：");
+      if (l) l.textContent = travelMode === "station" ? "指定時間（駅近）：" : (text.includes("道路距離（") ? `指定距離（道路・${travelMode === "bike" ? "自転車" : "車"}）：` : "指定距離（直線）：");
     }
     async function maybeFetchRoadDistances() {
-      if (!baseCoords || stationWalk) return;
+      if (!baseCoords || travelMode === "station") return;
       const key = roadBaseKey();
       if (roadFetchState.key !== key) roadFetchState = { key, fetching: false, failed: false, rounds: 0 };
       if (roadFetchState.fetching || roadFetchState.failed || roadFetchState.rounds >= 10) return;
@@ -1026,7 +1032,9 @@
       }
     }
 
-    // ===== 路線・駅検索と駅から徒歩600m圏内（徒歩ルート） =====
+    // ===== 駅近モード（内部処理は公共＝電車＋徒歩。バスは含まないため表記は「駅近」） =====
+    // 駅名の手入力欄は廃止。住所を入れると近くの駅が候補として自動で出て、複数選択できる。
+    // 選んだ駅から電車で時間内に着ける範囲（降りた駅からの徒歩・乗り換え込み）を出す。
     function normLineName(s) {
       let m = String(s).match(/^\d+号線\((.+)\)$/); if (m) return m[1];
       m = String(s).match(/^\d+号線(.+)$/); if (m) return m[1];
@@ -1040,127 +1048,269 @@
         for (const st of stationsData) {
           st.lines = [...new Set((st.lines || []).map(normLineName))];
         }
-        const lineSet = new Set();
-        stationsData.forEach(st => st.lines.forEach(l => lineSet.add(l)));
-        document.getElementById("lineList").innerHTML = [...lineSet].sort().map(l => `<option value="${escapeHtml(l)}">`).join("");
-        document.getElementById("stationList").innerHTML = stationsData.map(st => `<option value="${escapeHtml(st.name)}">`).join("");
-      } catch (e) { /* 駅データを読めない場合は路線検索だけ無効 */ }
+        buildStationGrid();
+      } catch (e) { /* 駅データを読めない場合は駅近モードだけ無効 */ }
     }
-    function onLineChange() {
-      const line = document.getElementById("lineInput").value.trim();
-      const sel = document.getElementById("stationSelect");
-      sel.innerHTML = `<option value="">駅を選択</option>`;
-      if (!stationsData || !line) return;
+    function buildStationGrid() {
+      if (stationGrid || !stationsData) return stationGrid;
+      stationGrid = new Map();
       stationsData.forEach((st, i) => {
-        if (st.lines.includes(line)) {
-          const o = document.createElement("option");
-          o.value = i;
-          o.textContent = `${st.name}（${st.pref}）`;
-          sel.appendChild(o);
+        const k = `${Math.floor(st.lat / 0.05)},${Math.floor(st.lng / 0.05)}`;
+        if (!stationGrid.has(k)) stationGrid.set(k, []);
+        stationGrid.get(k).push(i);
+      });
+      return stationGrid;
+    }
+    function stationsNear(lat, lng, radiusKm) {
+      buildStationGrid();
+      if (!stationGrid) return [];
+      const out = [];
+      const cLat = Math.floor(lat / 0.05), cLng = Math.floor(lng / 0.05);
+      const span = Math.max(1, Math.ceil(radiusKm / 4.5));
+      for (let a = cLat - span; a <= cLat + span; a++) for (let b = cLng - span; b <= cLng + span; b++) {
+        const cell = stationGrid.get(`${a},${b}`);
+        if (!cell) continue;
+        for (const i of cell) {
+          const d = calcDistanceKm(lat, lng, stationsData[i].lat, stationsData[i].lng);
+          if (d <= radiusKm) out.push({ i, d });
+        }
+      }
+      out.sort((x, y) => x.d - y.d);
+      return out;
+    }
+    function walkMinutes(km) { return km * 1.35 * 1000 / 80; } // 直線距離→徒歩ルート換算（×1.35、80m/分）
+    function buildRailGraph() {
+      if (railGraph || !stationsData) return railGraph;
+      const n = stationsData.length;
+      const adj = Array.from({ length: n }, () => []);
+      const seen = new Set();
+      const addEdge = (a, b, min, line) => {
+        const k = a < b ? `${a}_${b}_${line}` : `${b}_${a}_${line}`;
+        if (seen.has(k)) return; seen.add(k);
+        adj[a].push({ to: b, min, line }); adj[b].push({ to: a, min, line });
+      };
+      const lineMap = new Map();
+      stationsData.forEach((st, i) => (st.lines || []).forEach(l => { if (!lineMap.has(l)) lineMap.set(l, []); lineMap.get(l).push(i); }));
+      for (const [line, idxs] of lineMap) {
+        if (idxs.length < 2) continue;
+        const m = idxs.length;
+        const dm = (a, b) => calcDistanceKm(stationsData[idxs[a]].lat, stationsData[idxs[a]].lng, stationsData[idxs[b]].lat, stationsData[idxs[b]].lng);
+        const edgeMin = d => d / 55 * 60 + 0.5; // 平均55km/h＋停車0.5分
+        // 最小全域木（Prim法）で駅間をつなぐ＋各駅の最寄り1駅も接続（環状線対策）
+        const inTree = new Array(m).fill(false);
+        const bestD = new Array(m).fill(Infinity);
+        const bestFrom = new Array(m).fill(-1);
+        bestD[0] = 0;
+        for (let t = 0; t < m; t++) {
+          let u = -1, bu = Infinity;
+          for (let a = 0; a < m; a++) if (!inTree[a] && bestD[a] < bu) { bu = bestD[a]; u = a; }
+          if (u < 0) break;
+          inTree[u] = true;
+          if (bestFrom[u] >= 0) addEdge(idxs[bestFrom[u]], idxs[u], edgeMin(bu), line);
+          for (let b = 0; b < m; b++) {
+            if (inTree[b]) continue;
+            const d = dm(u, b);
+            if (d < bestD[b]) { bestD[b] = d; bestFrom[b] = u; }
+          }
+        }
+        for (let a = 0; a < m; a++) {
+          let bj = -1, bd = Infinity;
+          for (let b = 0; b < m; b++) { if (b === a) continue; const d = dm(a, b); if (d < bd) { bd = d; bj = b; } }
+          if (bj >= 0) addEdge(idxs[a], idxs[bj], edgeMin(bd), line);
+        }
+      }
+      // 近接駅どうしの徒歩乗り換え（例: 新宿⇔新宿三丁目）
+      stationsData.forEach((st, i) => {
+        for (const { i: j, d } of stationsNear(st.lat, st.lng, 0.5)) {
+          if (j !== i) addEdge(i, j, d * 1000 / 80, "__walk");
         }
       });
+      railGraph = { adj };
+      return railGraph;
     }
-    function onStationChange() {
-      const sel = document.getElementById("stationSelect");
-      if (sel.value === "" || !stationsData) return;
-      const st = stationsData[parseInt(sel.value, 10)];
-      activateStation(st, document.getElementById("lineInput").value.trim());
-    }
-    function onStationInputChange() {
-      const name = document.getElementById("stationInput").value.trim();
-      const wrap = document.getElementById("stationLines");
-      wrap.innerHTML = "";
-      wrap.classList.add("hidden");
-      if (!stationsData || !name) return;
-      const matches = [];
-      stationsData.forEach((s, i) => { if (s.name === name) matches.push([s, i]); });
-      if (matches.length === 0) return;
-      if (matches.length === 1 && matches[0][0].lines.length === 1) {
-        activateStation(matches[0][0], matches[0][0].lines[0]);
-        return;
-      }
-      // 駅名が決まったら、その駅の路線を自動で出す（タップで選択）
-      for (const [st, i] of matches) {
-        const label = document.createElement("span");
-        label.className = "text-[11px] font-bold text-gray-600";
-        label.textContent = `${st.name}駅（${st.pref}）:`;
-        wrap.appendChild(label);
-        for (const line of st.lines) {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "px-2.5 py-1 rounded-full border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0]";
-          b.textContent = line;
-          b.onclick = () => activateStation(stationsData[i], line);
-          wrap.appendChild(b);
+    function transitKey() { return baseCoords ? `tr|${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${[...selectedStations].sort((a, b) => a - b).join(",")}` : ""; }
+    function ensureTransit() {
+      if (!baseCoords || selectedStations.length === 0 || !stationsData) { transit = null; return; }
+      const key = transitKey();
+      if (transit && transit.key === key) return;
+      buildRailGraph();
+      if (!railGraph) { transit = null; return; }
+      const n = stationsData.length;
+      const ride = new Array(n).fill(Infinity);
+      const dist = new Map();
+      const heap = [];
+      const push = (c, node, line) => {
+        heap.push([c, node, line]);
+        let i = heap.length - 1;
+        while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; const t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p; }
+      };
+      const pop = () => {
+        const top = heap[0]; const last = heap.pop();
+        if (heap.length) {
+          heap[0] = last;
+          let i = 0;
+          for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; const t = heap[m]; heap[m] = heap[i]; heap[i] = t; i = m; }
+        }
+        return top;
+      };
+      for (const s of selectedStations) {
+        const d0 = calcDistanceKm(baseCoords.lat, baseCoords.lng, stationsData[s].lat, stationsData[s].lng);
+        const c0 = d0 < 0.05 ? 0 : walkMinutes(d0);
+        if (c0 < ride[s]) ride[s] = c0;
+        for (const line of (stationsData[s].lines || [])) {
+          const k = s + "|" + line;
+          if (c0 < (dist.get(k) ?? Infinity)) { dist.set(k, c0); push(c0, s, line); }
         }
       }
-      wrap.classList.remove("hidden");
-    }
-    function activateStation(st, lineLabel) {
-      stationWalk = { name: st.name, lat: st.lat, lng: st.lng };
-      walkFetchState = { key: "", fetching: false, failed: false, done: false, rounds: 0 };
-      document.getElementById("stationInfo").classList.remove("hidden");
-      document.getElementById("stationInfoText").textContent = `${st.name}駅（${lineLabel || (st.lines || []).join("・")}）から徒歩600m圏内を表示中`;
-      document.getElementById("walkClearBtn").classList.remove("hidden");
-      document.getElementById("sortSelect").value = "distance";
-      setBaseLocation(st.lat, st.lng, `${st.name}駅`);
-    }
-    function clearStationWalk() {
-      stationWalk = null;
-      walkFetchState = { key: "", fetching: false, failed: false, done: false, rounds: 0 };
-      document.getElementById("stationLines").classList.add("hidden");
-      document.getElementById("stationInfo").classList.add("hidden");
-      document.getElementById("walkClearBtn").classList.add("hidden");
-      document.getElementById("lineInput").value = "";
-      document.getElementById("stationInput").value = "";
-      document.getElementById("stationSelect").innerHTML = `<option value="">駅を選択</option>`;
-      clearUnifiedSearch();
-    }
-    function walkKey() { return stationWalk ? `walk|${stationWalk.lat.toFixed(5)},${stationWalk.lng.toFixed(5)}` : ""; }
-    function effDist(job) {
-      if (stationWalk) {
-        const wk = (job._walk && job._walk.key === walkKey()) ? job._walk.km : null;
-        if (wk != null) return wk;
+      while (heap.length) {
+        const [c, node, line] = pop();
+        if (c > 140) break; // 表示上限120分＋徒歩分の余裕で打ち切り
+        if (c > (dist.get(node + "|" + line) ?? Infinity)) continue;
+        if (c < ride[node]) ride[node] = c;
+        for (const e of railGraph.adj[node]) {
+          if (calcDistanceKm(baseCoords.lat, baseCoords.lng, stationsData[e.to].lat, stationsData[e.to].lng) > 150) continue;
+          let nc, nl;
+          if (e.line === "__walk") { nc = c + e.min; nl = "__walk"; }
+          else if (line === "__walk" || line === e.line) { nc = c + e.min; nl = e.line; }
+          else { nc = c + 5 + e.min; nl = e.line; } // 乗り換えペナルティ5分
+          const k = e.to + "|" + nl;
+          if (nc < (dist.get(k) ?? Infinity)) { dist.set(k, nc); push(nc, e.to, nl); }
+        }
+        if (line !== "__walk") {
+          for (const l2 of (stationsData[node].lines || [])) {
+            if (l2 === line) continue;
+            const k = node + "|" + l2;
+            if (c + 5 < (dist.get(k) ?? Infinity)) { dist.set(k, c + 5); push(c + 5, node, l2); }
+          }
+        }
       }
+      transit = { key, ride };
+    }
+    function jobTransit(job) {
+      if (!transit || job.lat == null || job.lng == null) return null;
+      if (job._transit && job._transit.key === transit.key) return job._transit;
+      let best = null;
+      for (const { i, d } of stationsNear(job.lat, job.lng, 2.0)) {
+        const r = transit.ride[i];
+        if (!isFinite(r)) continue;
+        const w = walkMinutes(d);
+        const tot = r + w;
+        if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w };
+      }
+      job._transit = best || { key: transit.key, min: null, st: null, walkMin: null };
+      return job._transit;
+    }
+    function effDist(job) {
+      if (travelMode === "station") { const t = jobTransit(job); return (t && t.min != null) ? t.min : 99999; }
       return job.distanceKm ?? 99999;
     }
-    async function maybeFetchWalkDistances() {
-      if (!stationWalk || !baseCoords) return;
-      const key = walkKey();
-      if (walkFetchState.key !== key) walkFetchState = { key, fetching: false, failed: false, done: false, rounds: 0 };
-      if (walkFetchState.fetching || walkFetchState.failed || walkFetchState.done || walkFetchState.rounds >= 10) return;
-      const cands = allJobs
-        .filter(j => j.lat != null && j.lng != null && j.distanceKm != null && j.distanceKm <= 1.2 && !(j._walk && j._walk.key === key))
-        .sort((a, b) => a.distanceKm - b.distanceKm)
-        .slice(0, 100);
-      if (cands.length === 0) {
-        walkFetchState.done = true;
-        setDistNote("※駅から徒歩600m圏内（徒歩ルート）で算出しています");
-        applyFilters();
+    async function autoPickStations() {
+      if (!baseCoords) return;
+      await loadStations();
+      if (!stationsData) return;
+      let cands = stationsNear(baseCoords.lat, baseCoords.lng, 1.2).slice(0, 8);
+      if (cands.length === 0) cands = stationsNear(baseCoords.lat, baseCoords.lng, 5).slice(0, 1);
+      candidateStations = cands.map(c => c.i);
+      let sel = cands.filter(c => c.d <= 0.8).map(c => c.i);
+      if (sel.length === 0 && cands.length) sel = [cands[0].i];
+      selectedStations = sel;
+      transit = null;
+      renderStationUI();
+      applyFilters();
+    }
+    function renderStationUI() {
+      const wrap = document.getElementById("stationCandidates");
+      const linesWrap = document.getElementById("stationLines");
+      const info = document.getElementById("stationInfo");
+      if (!wrap || !linesWrap || !info) return;
+      if (!stationsData || !baseCoords || candidateStations.length === 0) {
+        wrap.classList.add("hidden"); linesWrap.classList.add("hidden"); info.classList.add("hidden");
         return;
       }
-      walkFetchState.fetching = true;
-      walkFetchState.rounds++;
-      setDistNote("※徒歩ルートを計算中…");
-      try {
-        const coords = [`${baseCoords.lng},${baseCoords.lat}`, ...cands.map(j => `${j.lng},${j.lat}`)].join(";");
-        const res = await fetch("https://routing.openstreetmap.de/routed-foot/table/v1/foot/" + coords + "?sources=0&annotations=distance");
-        const data = await res.json();
-        if (!data || data.code !== "Ok" || !data.distances || !data.distances[0]) throw new Error("osrm");
-        const row = data.distances[0];
-        cands.forEach((j, i) => {
-          const m = row[i + 1];
-          j._walk = { key, km: (m == null ? null : m / 1000) };
-        });
-        walkFetchState.fetching = false;
-        applyFilters();
-      } catch (e) {
-        walkFetchState.fetching = false;
-        walkFetchState.failed = true;
-        setDistNote("※徒歩ルートを取得できず、直線600mで代替しています");
-        applyFilters();
+      wrap.innerHTML = "";
+      const lab = document.createElement("span");
+      lab.className = "text-xs font-bold text-gray-600"; lab.textContent = "近くの駅:";
+      wrap.appendChild(lab);
+      for (const i of candidateStations) {
+        const st = stationsData[i];
+        const d = calcDistanceKm(baseCoords.lat, baseCoords.lng, st.lat, st.lng);
+        const on = selectedStations.includes(i);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = on
+          ? "px-2.5 py-1 rounded-full border border-[#1864d0] bg-[#1864d0] text-white text-[11px] font-bold"
+          : "px-2.5 py-1 rounded-full border border-gray-300 bg-white text-gray-700 text-[11px] font-bold";
+        b.textContent = `${st.name}駅（徒歩約${Math.max(1, Math.round(walkMinutes(d)))}分）`;
+        b.onclick = () => toggleStation(i);
+        wrap.appendChild(b);
+      }
+      wrap.classList.remove("hidden");
+      const lineSet = [];
+      for (const i of candidateStations) for (const l of stationsData[i].lines) if (!lineSet.includes(l)) lineSet.push(l);
+      linesWrap.innerHTML = "";
+      const ll = document.createElement("span");
+      ll.className = "text-xs font-bold text-gray-600"; ll.textContent = "路線:";
+      linesWrap.appendChild(ll);
+      for (const l of lineSet) {
+        const members = candidateStations.filter(i => stationsData[i].lines.includes(l));
+        const allOn = members.length > 0 && members.every(i => selectedStations.includes(i));
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = allOn
+          ? "px-2.5 py-1 rounded-full border border-emerald-600 bg-emerald-600 text-white text-[11px] font-bold"
+          : "px-2.5 py-1 rounded-full border border-gray-300 bg-white text-gray-700 text-[11px] font-bold";
+        b.textContent = l;
+        b.onclick = () => toggleLineStations(l);
+        linesWrap.appendChild(b);
+      }
+      linesWrap.classList.remove("hidden");
+      if (selectedStations.length) {
+        info.classList.remove("hidden");
+        document.getElementById("stationInfoText").textContent = `駅近: ${selectedStations.map(i => stationsData[i].name + "駅").join("・")}から電車で着ける範囲を表示中（徒歩・乗り換え込みの目安／バスは含みません）`;
+      } else {
+        info.classList.add("hidden");
       }
     }
+    function toggleStation(i) {
+      const k = selectedStations.indexOf(i);
+      if (k >= 0) selectedStations.splice(k, 1); else selectedStations.push(i);
+      transit = null;
+      renderStationUI();
+      applyFilters();
+    }
+    function toggleLineStations(line) {
+      const members = candidateStations.filter(i => stationsData[i].lines.includes(line));
+      const allOn = members.length > 0 && members.every(i => selectedStations.includes(i));
+      if (allOn) selectedStations = selectedStations.filter(i => !members.includes(i));
+      else for (const i of members) if (!selectedStations.includes(i)) selectedStations.push(i);
+      transit = null;
+      renderStationUI();
+      applyFilters();
+    }
+    let kmScaleHtml = null;
+    function setupSliderForMode() {
+      const r = document.getElementById("distanceRange");
+      const scale = document.getElementById("sliderScale");
+      if (!r || !scale) return;
+      if (kmScaleHtml === null) kmScaleHtml = scale.innerHTML;
+      if (travelMode === "station") {
+        r.min = 1; r.max = TIME_STEPS.length + 1; r.value = TIME_STEPS.length + 1;
+        scale.innerHTML = TIME_STEPS.map((t, i) => i === 0
+          ? `<span class="absolute left-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(1)">${t}分</span>`
+          : `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: ${i * 12.5}%" onclick="setDistancePreset(${i + 1})">${t}</span>`).join("")
+          + `<span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(${TIME_STEPS.length + 1})">制限なし</span>`;
+      } else {
+        r.min = 1; r.max = 51; r.value = 51;
+        scale.innerHTML = kmScaleHtml;
+      }
+      onDistanceRangeInput(r.value, false);
+    }
+    function currentLimit() {
+      const v = parseInt(document.getElementById("distanceRange").value, 10);
+      if (travelMode === "station") return v > TIME_STEPS.length ? Infinity : TIME_STEPS[v - 1];
+      return v >= 51 ? Infinity : v;
+    }
+
 
     async function executeUnifiedSearch() {
       const rawQ = document.getElementById("unifiedInput").value.trim();
@@ -1284,11 +1434,14 @@
       infoEl.classList.remove("hidden");
 
       const rangeEl = document.getElementById("distanceRange");
-      if (parseInt(rangeEl.value, 10) >= 51) {
+      if (travelMode === "station") {
+        if (parseInt(rangeEl.value, 10) > TIME_STEPS.length) { rangeEl.value = 4; onDistanceRangeInput(4, false); }
+      } else if (parseInt(rangeEl.value, 10) >= 51) {
         rangeEl.value = 5;
         onDistanceRangeInput(5, false);
       }
       applyFilters();
+      autoPickStations();
       showToast("距離を計算しました");
     }
 
@@ -1297,7 +1450,11 @@
       document.getElementById("clearUnifiedBtn").classList.add("hidden");
       document.getElementById("baseCoordInfo").classList.add("hidden");
       baseCoords = null;
-      setDistancePreset(51);
+      candidateStations = [];
+      selectedStations = [];
+      transit = null;
+      renderStationUI();
+      if (travelMode === "station") setDistancePreset(TIME_STEPS.length + 1); else setDistancePreset(51);
       document.getElementById("sortSelect").value = "newest";
       applyFilters();
     }
@@ -1307,7 +1464,15 @@
       const num = parseInt(val, 10);
       const badge = document.getElementById("distanceBadge");
       const status = document.getElementById("sliderStatusText");
-      if (num >= 51) {
+      if (travelMode === "station") {
+        if (num > TIME_STEPS.length) {
+          badge.textContent = "制限なし";
+          status.textContent = "全件表示中";
+        } else {
+          badge.textContent = `${TIME_STEPS[num - 1]}分`;
+          status.textContent = `約${TIME_STEPS[num - 1]}分以内`;
+        }
+      } else if (num >= 51) {
         badge.textContent = "制限なし";
         status.textContent = "全件表示中";
       } else {
@@ -1487,6 +1652,8 @@
         }
       }
 
+      if (travelMode === "station") ensureTransit();
+
       const result = [];
       for (let i = 0; i < allJobs.length; i++) {
         const job = allJobs[i];
@@ -1514,14 +1681,13 @@
         if (startTs && (!job.timestamp || job.timestamp < startTs)) continue;
         if (endTs && (!job.timestamp || job.timestamp > endTs)) continue;
 
-        if (stationWalk) {
-          const wk = (job._walk && job._walk.key === walkKey()) ? job._walk.km : null;
-          if (walkFetchState.failed) {
-            if (job.distanceKm == null || job.distanceKm > 0.6) continue;
-          } else if (walkFetchState.done) {
-            if (wk == null || wk > 0.6) continue;
-          } else {
-            if (job.distanceKm == null || job.distanceKm > 1.2) continue;
+        if (travelMode === "station") {
+          if (baseCoords && selectedStations.length > 0) {
+            const lim = currentLimit();
+            if (lim !== Infinity) {
+              const t = jobTransit(job);
+              if (!t || t.min == null || t.min > lim) continue;
+            }
           }
         } else if (baseCoords && maxDist < 51) {
           if (job.distanceKm == null || job.distanceKm > maxDist) continue;
@@ -1539,7 +1705,6 @@
       filteredJobs = result;
       renderJobList();
       maybeFetchRoadDistances();
-      maybeFetchWalkDistances();
     }
 
     function showMoreJobs() {
@@ -1581,15 +1746,16 @@
           ? "bg-[#fcf0f8] text-[#be185d] border-[#f8cce8]"
           : (job.jobType === "介護" ? "bg-[#ecf4fc] text-[#1864d0] border-[#bcd8fc]" : "bg-[#f0f4f4] text-[#344050] border-gray-200");
 
-        const walkBadge = (stationWalk && job._walk && job._walk.key === walkKey() && job._walk.km != null)
-          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-person-walking text-[10px]"></i> 徒歩${Math.max(1, Math.round(job._walk.km * 1000 / 80))}分（${Math.round(job._walk.km * 1000)}m）</span>`
+        const tInfo = (travelMode === "station" && baseCoords && selectedStations.length > 0) ? jobTransit(job) : null;
+        const transitBadge = (tInfo && tInfo.min != null)
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-train text-[10px]"></i> 約${Math.round(tInfo.min)}分（${escapeHtml(tInfo.st)}駅から徒歩${Math.max(1, Math.round(tInfo.walkMin))}分）</span>`
           : "";
-        const distBadge = walkBadge || ((job.distanceKm != null)
+        const distBadge = transitBadge || ((job.distanceKm != null)
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold"><i class="fa-solid fa-route text-[10px]"></i> ${job.distanceKm.toFixed(1)}km</span>`
           : "");
 
         const gmapLink = (job.lat != null && job.lng != null)
-          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${stationWalk ? "walking" : (travelMode === "bike" ? "bicycling" : "driving")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none px-2 py-1 rounded-md border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0] cursor-pointer">経路</a>`
+          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${travelMode === "station" ? "transit" : (travelMode === "bike" ? "bicycling" : "driving")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none px-2 py-1 rounded-md border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0] cursor-pointer">経路</a>`
           : "";
 
         const shiftBadges = (job.shifts || []).map(s =>
