@@ -182,7 +182,7 @@
 
       <!-- 距離スライダー -->
       <div class="pt-1 pb-1 px-1">
-        <div class="flex items-center justify-between text-xs font-bold text-gray-700 mb-2">
+        <div class="flex items-center justify-between flex-wrap gap-y-1 text-xs font-bold text-gray-700 mb-2">
           <div class="flex items-center gap-2">
             <span id="distLabelText">指定距離（直線）：</span>
             <span id="distanceBadge" class="text-[#1864d0] bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs">制限なし</span>
@@ -478,11 +478,14 @@
     if (!["car", "bike", "station"].includes(travelMode)) travelMode = "car";
     let roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
     let stationsData = null;
+    let railGraphData = null;
+    let facilityStations = null;
     let candidateStations = [];
     let selectedStations = [];
     let railGraph = null;
     let stationGrid = null;
     let transit = null;
+    let allowedLines = null;
     const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
     let currentRegion = "all";
     let currentJobType = "all";
@@ -975,6 +978,7 @@
       lastBaseCoordKey = "";
       updateTravelModeUI();
       setupSliderForMode();
+      setDistNote(m === "station" ? "※電車で計算しています（バスは含みません）" : "※直線距離で算出しています");
       if (m === "station") {
         document.getElementById("sortSelect").value = "distance";
         loadStations().then(() => { if (baseCoords && candidateStations.length === 0) autoPickStations(); applyFilters(); });
@@ -984,8 +988,8 @@
     function updateTravelModeUI() {
       const car = document.getElementById("modeCarBtn"), bike = document.getElementById("modeBikeBtn"), stn = document.getElementById("modeStationBtn");
       if (!car || !bike || !stn) return;
-      const on = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-[#1864d0] text-white border-[#1864d0]";
-      const off = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-white text-gray-600 border-gray-300";
+      const on = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-[#1864d0] text-white border-[#1864d0] flex-none whitespace-nowrap";
+      const off = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-white text-gray-600 border-gray-300 flex-none whitespace-nowrap";
       car.className = travelMode === "car" ? on : off;
       bike.className = travelMode === "bike" ? on : off;
       stn.className = travelMode === "station" ? on : off;
@@ -1043,12 +1047,18 @@
     async function loadStations() {
       if (stationsData) return;
       try {
-        const r = await fetch("./stations.json", { cache: "no-cache" });
+        const [r, gRes, fRes] = await Promise.all([
+          fetch("./stations.json", { cache: "no-cache" }),
+          fetch("./rail_graph.json", { cache: "no-cache" }).catch(() => null),
+          fetch("./facility_stations.json", { cache: "no-cache" }).catch(() => null)
+        ]);
         stationsData = await r.json();
         for (const st of stationsData) {
           st.lines = [...new Set((st.lines || []).map(normLineName))];
         }
         buildStationGrid();
+        if (gRes && gRes.ok) { try { railGraphData = await gRes.json(); } catch (e) { /* noop */ } }
+        if (fRes && fRes.ok) { try { facilityStations = await fRes.json(); } catch (e) { /* noop */ } }
       } catch (e) { /* 駅データを読めない場合は駅近モードだけ無効 */ }
     }
     function buildStationGrid() {
@@ -1081,6 +1091,15 @@
     function walkMinutes(km) { return km * 1.35 * 1000 / 80; } // 直線距離→徒歩ルート換算（×1.35、80m/分）
     function buildRailGraph() {
       if (railGraph || !stationsData) return railGraph;
+      if (railGraphData && Array.isArray(railGraphData.edges)) {
+        const adjF = stationsData.map(() => []);
+        for (const [a, b, li, min] of railGraphData.edges) {
+          const line = li < 0 ? "__walk" : railGraphData.lines[li];
+          adjF[a].push({ to: b, min, line }); adjF[b].push({ to: a, min, line });
+        }
+        railGraph = { adj: adjF };
+        return railGraph;
+      }
       const n = stationsData.length;
       const adj = Array.from({ length: n }, () => []);
       const seen = new Set();
@@ -1128,13 +1147,14 @@
       railGraph = { adj };
       return railGraph;
     }
-    function transitKey() { return baseCoords ? `tr|${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${[...selectedStations].sort((a, b) => a - b).join(",")}` : ""; }
+    function transitKey() { return baseCoords ? `tr|${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${[...selectedStations].sort((a, b) => a - b).join(",")}|${allowedLines ? [...allowedLines].sort().join(",") : "ALL"}` : ""; }
     function ensureTransit() {
       if (!baseCoords || selectedStations.length === 0 || !stationsData) { transit = null; return; }
       const key = transitKey();
       if (transit && transit.key === key) return;
       buildRailGraph();
       if (!railGraph) { transit = null; return; }
+      const lineOK = l => allowedLines == null || allowedLines.has(l);
       const n = stationsData.length;
       const ride = new Array(n).fill(Infinity);
       const rideOrigin = new Array(n).fill(-1);
@@ -1160,6 +1180,7 @@
         const c0 = d0 < 0.05 ? 0 : walkMinutes(d0);
         if (c0 < ride[s]) { ride[s] = c0; rideOrigin[s] = s; }
         for (const line of (stationsData[s].lines || [])) {
+          if (!lineOK(line)) continue;
           const k = s + "|" + line;
           if (c0 < getD(k)) { dist.set(k, [c0, s]); push(c0, s, line, s); }
         }
@@ -1171,6 +1192,7 @@
         if (c < ride[node]) { ride[node] = c; rideOrigin[node] = org; }
         for (const e of railGraph.adj[node]) {
           if (calcDistanceKm(baseCoords.lat, baseCoords.lng, stationsData[e.to].lat, stationsData[e.to].lng) > 150) continue;
+          if (e.line !== "__walk" && !lineOK(e.line)) continue;
           let nc, nl;
           if (e.line === "__walk") { nc = c + e.min; nl = "__walk"; }
           else if (line === "__walk" || line === e.line) { nc = c + e.min; nl = e.line; }
@@ -1180,7 +1202,7 @@
         }
         if (line !== "__walk") {
           for (const l2 of (stationsData[node].lines || [])) {
-            if (l2 === line) continue;
+            if (l2 === line || !lineOK(l2)) continue;
             const k = node + "|" + l2;
             if (c + 5 < getD(k)) { dist.set(k, [c + 5, org]); push(c + 5, node, l2, org); }
           }
@@ -1192,12 +1214,23 @@
       if (!transit || job.lat == null || job.lng == null) return null;
       if (job._transit && job._transit.key === transit.key) return job._transit;
       let best = null;
-      for (const { i, d } of stationsNear(job.lat, job.lng, 2.0)) {
-        const r = transit.ride[i];
-        if (!isFinite(r)) continue;
-        const w = walkMinutes(d);
-        const tot = r + w;
-        if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w, org: (transit.origin && transit.origin[i] >= 0) ? stationsData[transit.origin[i]].name : null };
+      const entry = (facilityStations && job._fullAddr && facilityStations.byAddr) ? facilityStations.byAddr[job._fullAddr] : null;
+      if (entry && Array.isArray(entry.st)) {
+        for (const [i, m] of entry.st) {
+          const r = transit.ride[i];
+          if (!isFinite(r)) continue;
+          const w = walkMinutes(m / 1000);
+          const tot = r + w;
+          if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w, org: (transit.origin && transit.origin[i] >= 0) ? stationsData[transit.origin[i]].name : null };
+        }
+      } else {
+        for (const { i, d } of stationsNear(job.lat, job.lng, 2.0)) {
+          const r = transit.ride[i];
+          if (!isFinite(r)) continue;
+          const w = walkMinutes(d);
+          const tot = r + w;
+          if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w, org: (transit.origin && transit.origin[i] >= 0) ? stationsData[transit.origin[i]].name : null };
+        }
       }
       job._transit = best || { key: transit.key, min: null, st: null, walkMin: null, org: null };
       return job._transit;
@@ -1216,6 +1249,8 @@
       let sel = cands.filter(c => c.d <= 0.8).map(c => c.i);
       if (sel.length === 0 && cands.length) sel = [cands[0].i];
       selectedStations = sel;
+      allowedLines = new Set();
+      for (const c of cands) for (const l of stationsData[c.i].lines) allowedLines.add(l);
       transit = null;
       renderStationUI();
       applyFilters();
@@ -1254,21 +1289,22 @@
       ll.className = "text-xs font-bold text-gray-600"; ll.textContent = "路線:";
       linesWrap.appendChild(ll);
       for (const l of lineSet) {
-        const members = candidateStations.filter(i => stationsData[i].lines.includes(l));
-        const allOn = members.length > 0 && members.every(i => selectedStations.includes(i));
+        const on = allowedLines == null || allowedLines.has(l);
         const b = document.createElement("button");
         b.type = "button";
-        b.className = allOn
+        b.className = on
           ? "px-2.5 py-1 rounded-full border border-emerald-600 bg-emerald-600 text-white text-[11px] font-bold"
-          : "px-2.5 py-1 rounded-full border border-gray-300 bg-white text-gray-700 text-[11px] font-bold";
+          : "px-2.5 py-1 rounded-full border border-gray-300 bg-gray-100 text-gray-400 text-[11px] font-bold line-through";
         b.textContent = l;
-        b.onclick = () => toggleLineStations(l);
+        b.onclick = () => toggleLineAllowed(l);
         linesWrap.appendChild(b);
       }
       linesWrap.classList.remove("hidden");
       if (selectedStations.length) {
         info.classList.remove("hidden");
-        document.getElementById("stationInfoText").textContent = `駅近: ${selectedStations.map(i => stationsData[i].name + "駅").join("・")}から電車で着ける範囲を表示中（徒歩・乗り換え込みの目安／バスは含みません）`;
+        const allCandLines = [...new Set(candidateStations.flatMap(i => stationsData[i].lines))];
+        const excludedLines = allowedLines ? allCandLines.filter(l => !allowedLines.has(l)) : [];
+        document.getElementById("stationInfoText").textContent = `駅近: ${selectedStations.map(i => stationsData[i].name + "駅").join("・")}から電車で着ける範囲を表示中（徒歩・乗り換え込みの目安／バスは含みません）${excludedLines.length ? "／使わない路線: " + excludedLines.join("・") : ""}`;
       } else {
         info.classList.add("hidden");
       }
@@ -1280,11 +1316,12 @@
       renderStationUI();
       applyFilters();
     }
-    function toggleLineStations(line) {
-      const members = candidateStations.filter(i => stationsData[i].lines.includes(line));
-      const allOn = members.length > 0 && members.every(i => selectedStations.includes(i));
-      if (allOn) selectedStations = selectedStations.filter(i => !members.includes(i));
-      else for (const i of members) if (!selectedStations.includes(i)) selectedStations.push(i);
+    function toggleLineAllowed(line) {
+      if (!allowedLines) {
+        allowedLines = new Set();
+        for (const i of candidateStations) for (const l of stationsData[i].lines) allowedLines.add(l);
+      }
+      if (allowedLines.has(line)) allowedLines.delete(line); else allowedLines.add(line);
       transit = null;
       renderStationUI();
       applyFilters();
@@ -1299,7 +1336,9 @@
         r.min = 1; r.max = TIME_STEPS.length + 1; r.value = TIME_STEPS.length + 1;
         scale.innerHTML = TIME_STEPS.map((t, i) => i === 0
           ? `<span class="absolute left-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(1)">${t}分</span>`
-          : `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: ${i * 12.5}%" onclick="setDistancePreset(${i + 1})">${t}</span>`).join("")
+          : (i === TIME_STEPS.length - 1
+            ? `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 82%" onclick="setDistancePreset(${i + 1})">${t}</span>`
+            : `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: ${i * 12.5}%" onclick="setDistancePreset(${i + 1})">${t}</span>`)).join("")
           + `<span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(${TIME_STEPS.length + 1})">制限なし</span>`;
       } else {
         r.min = 1; r.max = 51; r.value = 51;
