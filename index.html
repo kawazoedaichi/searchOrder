@@ -339,6 +339,10 @@
       <div class="text-4xl mb-3 text-gray-400">🔍</div>
       <p class="font-bold text-gray-700">該当する案件がありません</p>
       <p class="text-xs text-gray-500 mt-1">検索条件を緩めるか、「リセット」ボタンを押してください。</p>
+      <div id="noDataHelp" class="hidden mt-4 px-4">
+        <p id="noDataReason" class="text-xs font-bold text-emerald-800 bg-emerald-50 rounded-lg px-3 py-2 inline-block"></p>
+        <div class="mt-3"><button type="button" id="noDataWidenBtn" onclick="widenFromNoData()" class="hidden px-4 py-2 rounded-full bg-[#1a73e8] text-white text-sm font-bold shadow hover:bg-[#1765cc]"></button></div>
+      </div>
     </div>
   </main>
 
@@ -522,6 +526,7 @@
     let near1000 = localStorage.getItem("so_near_1000") === "1";
     if (!near500 && !near1000) near500 = true;
     let stationPanelOpen = localStorage.getItem("so_station_panel") === "1";
+    let noDataWidenTarget = null;
     const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
     let currentRegion = "all";
     let currentJobType = "all";
@@ -1824,6 +1829,106 @@
     }
 
     let lastBaseCoordKey = "";
+    function passesCommonFilters(job, startTs, endTs) {
+      if (currentRegion === "関東" && !KANTO_PREFS.includes(job.pref)) return false;
+      if (currentRegion === "関西" && !KANSAI_PREFS.includes(job.pref)) return false;
+      if (currentPref !== "all" && job.pref !== currentPref) return false;
+      if (excludedPrefs.size > 0 && job.pref && excludedPrefs.has(job.pref)) return false;
+      if (currentJobType !== "all") {
+        const jTypes = job.jobTypes || [job.jobType];
+        if (!jTypes.includes(currentJobType)) return false;
+      }
+      if (activeEmpTypes.size > 0) {
+        const eTypes = job.empTypes || [job.empType];
+        if (!eTypes.some(et => activeEmpTypes.has(et))) return false;
+      }
+      if (activeShifts.size > 0) {
+        if (!job.shifts.some(s => activeShifts.has(s))) return false;
+      }
+      if (excludedShifts.size > 0) {
+        if (job.shifts.some(s => excludedShifts.has(s))) return false;
+      }
+      if (activeFacilityTypes.size > 0) {
+        if (!Array.from(activeFacilityTypes).some(ft => matchFacilityType(job.facilityType, ft))) return false;
+      }
+      if (excludedFacilityTypes.size > 0) {
+        if (Array.from(excludedFacilityTypes).some(ft => matchFacilityType(job.facilityType, ft))) return false;
+      }
+      if (startTs && (!job.timestamp || job.timestamp < startTs)) return false;
+      if (endTs && (!job.timestamp || job.timestamp > endTs)) return false;
+      return true;
+    }
+    function widenFromNoData() {
+      if (noDataWidenTarget == null) return;
+      if (noDataWidenTarget === "near1000") { toggleNearFilter("1000", true); return; }
+      setDistancePreset(noDataWidenTarget);
+    }
+    function updateNoDataHelp() {
+      const help = document.getElementById("noDataHelp");
+      const reasonEl = document.getElementById("noDataReason");
+      const btn = document.getElementById("noDataWidenBtn");
+      if (!help || !reasonEl || !btn) return;
+      noDataWidenTarget = null;
+      help.classList.add("hidden"); btn.classList.add("hidden");
+      reasonEl.textContent = "";
+      if (!baseCoords) return;
+      const startVal = document.getElementById("dateStart").value;
+      const endVal = document.getElementById("dateEnd").value;
+      const startTs = startVal ? new Date(startVal + "T00:00:00").getTime() : null;
+      const endTs = endVal ? new Date(endVal + "T23:59:59").getTime() : null;
+      let reason = "", label = "";
+      if (travelMode === "station" && selectedStations.length > 0) {
+        ensureTransit();
+        const curLim = currentLimit();
+        const steps = TIME_STEPS.filter(t => t > curLim);
+        const counts = {}; steps.forEach(s => counts[s] = 0);
+        let countInf = 0, countNoNear = 0, countNear1k = 0;
+        for (const job of allJobs) {
+          if (!passesCommonFilters(job, startTs, endTs)) continue;
+          const t = jobTransit(job);
+          if (!t || t.min == null) continue;
+          const nm = jobNearMeters(job);
+          const nearOk = nm != null && ((near500 && nm <= 500) || (near1000 && nm <= 1000));
+          if (!nearOk) { if (curLim === Infinity || t.min <= curLim) { countNoNear++; if (!near1000 && nm != null && nm <= 1000) countNear1k++; } continue; }
+          countInf++;
+          for (const s of steps) if (t.min <= s) counts[s]++;
+        }
+        let originWalk = null;
+        if (transit) { const ws = selectedStations.map(i => transit.ride[i]).filter(v => isFinite(v)); if (ws.length) originWalk = Math.min(...ws); }
+        const hit = steps.find(s => counts[s] > 0);
+        if (hit) {
+          noDataWidenTarget = TIME_STEPS.indexOf(hit) + 1;
+          label = `${hit}分に広げる（${counts[hit]}件）`;
+          reason = (originWalk != null && originWalk >= 10 ? `最寄り駅まで徒歩約${Math.round(originWalk)}分かかります。` : "") + `現在の${curLim}分以内では0件でした。`;
+        } else if (countInf > 0 && curLim !== Infinity) {
+          noDataWidenTarget = TIME_STEPS.length + 1;
+          label = `制限なしにする（${countInf}件）`;
+          reason = (originWalk != null && originWalk >= 10 ? `最寄り駅まで徒歩約${Math.round(originWalk)}分かかります。` : "") + `現在の${curLim}分以内では0件でした。`;
+        } else if (countNoNear > 0) {
+          reason = `駅から${near1000 ? "1km" : "500m"}以内の案件がありません（時間内には${countNoNear}件あります）。`;
+          if (!near1000 && countNear1k > 0) { noDataWidenTarget = "near1000"; label = `1km以内に広げる（${countNear1k}件）`; }
+        }
+      } else if (travelMode !== "station") {
+        const cur = parseInt(document.getElementById("distanceRange").value, 10);
+        if (cur < 51) {
+          const steps = [10, 15, 20, 30, 51].filter(s => s > cur);
+          const counts = {}; steps.forEach(s => counts[s] = 0);
+          for (const job of allJobs) {
+            if (!passesCommonFilters(job, startTs, endTs)) continue;
+            if (job.distanceKm == null) continue;
+            for (const s of steps) if (s === 51 || job.distanceKm <= s) counts[s]++;
+          }
+          const hit = steps.find(s => counts[s] > 0);
+          if (hit) {
+            noDataWidenTarget = hit;
+            label = hit === 51 ? `制限なしにする（${counts[hit]}件）` : `${hit}kmに広げる（${counts[hit]}件）`;
+            reason = `現在の${cur}km以内では0件でした。`;
+          }
+        }
+      }
+      if (reason) { reasonEl.textContent = reason; help.classList.remove("hidden"); }
+      if (noDataWidenTarget != null && label) { btn.textContent = label; btn.classList.remove("hidden"); help.classList.remove("hidden"); }
+    }
     function applyFilters() {
       displayLimit = 100;
       const maxDist = parseInt(document.getElementById("distanceRange").value, 10);
@@ -1851,36 +1956,7 @@
       const result = [];
       for (let i = 0; i < allJobs.length; i++) {
         const job = allJobs[i];
-        if (currentRegion === "関東" && !KANTO_PREFS.includes(job.pref)) continue;
-        if (currentRegion === "関西" && !KANSAI_PREFS.includes(job.pref)) continue;
-        if (currentPref !== "all" && job.pref !== currentPref) continue;
-        if (excludedPrefs.size > 0 && job.pref && excludedPrefs.has(job.pref)) continue;
-        if (currentJobType !== "all") {
-          const jTypes = job.jobTypes || [job.jobType];
-          if (!jTypes.includes(currentJobType)) continue;
-        }
-
-        if (activeEmpTypes.size > 0) {
-          const eTypes = job.empTypes || [job.empType];
-          if (!eTypes.some(et => activeEmpTypes.has(et))) continue;
-        }
-
-        if (activeShifts.size > 0) {
-          if (!job.shifts.some(s => activeShifts.has(s))) continue;
-        }
-        if (excludedShifts.size > 0) {
-          if (job.shifts.some(s => excludedShifts.has(s))) continue;
-        }
-
-        if (activeFacilityTypes.size > 0) {
-          if (!Array.from(activeFacilityTypes).some(ft => matchFacilityType(job.facilityType, ft))) continue;
-        }
-        if (excludedFacilityTypes.size > 0) {
-          if (Array.from(excludedFacilityTypes).some(ft => matchFacilityType(job.facilityType, ft))) continue;
-        }
-
-        if (startTs && (!job.timestamp || job.timestamp < startTs)) continue;
-        if (endTs && (!job.timestamp || job.timestamp > endTs)) continue;
+        if (!passesCommonFilters(job, startTs, endTs)) continue;
 
         if (travelMode === "station") {
           if (baseCoords && selectedStations.length > 0) {
@@ -1926,6 +2002,7 @@
       if (filteredJobs.length === 0) {
         container.innerHTML = "";
         noData.classList.remove("hidden");
+        updateNoDataHelp();
         loadMoreWrap.classList.add("hidden");
         loadMoreInfo.textContent = "";
         return;
