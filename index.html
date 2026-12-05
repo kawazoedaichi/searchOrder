@@ -1137,10 +1137,11 @@
       if (!railGraph) { transit = null; return; }
       const n = stationsData.length;
       const ride = new Array(n).fill(Infinity);
+      const rideOrigin = new Array(n).fill(-1);
       const dist = new Map();
       const heap = [];
-      const push = (c, node, line) => {
-        heap.push([c, node, line]);
+      const push = (c, node, line, org) => {
+        heap.push([c, node, line, org]);
         let i = heap.length - 1;
         while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; const t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p; }
       };
@@ -1153,20 +1154,21 @@
         }
         return top;
       };
+      const getD = k => { const v = dist.get(k); return v ? v[0] : Infinity; };
       for (const s of selectedStations) {
         const d0 = calcDistanceKm(baseCoords.lat, baseCoords.lng, stationsData[s].lat, stationsData[s].lng);
         const c0 = d0 < 0.05 ? 0 : walkMinutes(d0);
-        if (c0 < ride[s]) ride[s] = c0;
+        if (c0 < ride[s]) { ride[s] = c0; rideOrigin[s] = s; }
         for (const line of (stationsData[s].lines || [])) {
           const k = s + "|" + line;
-          if (c0 < (dist.get(k) ?? Infinity)) { dist.set(k, c0); push(c0, s, line); }
+          if (c0 < getD(k)) { dist.set(k, [c0, s]); push(c0, s, line, s); }
         }
       }
       while (heap.length) {
-        const [c, node, line] = pop();
+        const [c, node, line, org] = pop();
         if (c > 140) break; // 表示上限120分＋徒歩分の余裕で打ち切り
-        if (c > (dist.get(node + "|" + line) ?? Infinity)) continue;
-        if (c < ride[node]) ride[node] = c;
+        if (c > getD(node + "|" + line)) continue;
+        if (c < ride[node]) { ride[node] = c; rideOrigin[node] = org; }
         for (const e of railGraph.adj[node]) {
           if (calcDistanceKm(baseCoords.lat, baseCoords.lng, stationsData[e.to].lat, stationsData[e.to].lng) > 150) continue;
           let nc, nl;
@@ -1174,17 +1176,17 @@
           else if (line === "__walk" || line === e.line) { nc = c + e.min; nl = e.line; }
           else { nc = c + 5 + e.min; nl = e.line; } // 乗り換えペナルティ5分
           const k = e.to + "|" + nl;
-          if (nc < (dist.get(k) ?? Infinity)) { dist.set(k, nc); push(nc, e.to, nl); }
+          if (nc < getD(k)) { dist.set(k, [nc, org]); push(nc, e.to, nl, org); }
         }
         if (line !== "__walk") {
           for (const l2 of (stationsData[node].lines || [])) {
             if (l2 === line) continue;
             const k = node + "|" + l2;
-            if (c + 5 < (dist.get(k) ?? Infinity)) { dist.set(k, c + 5); push(c + 5, node, l2); }
+            if (c + 5 < getD(k)) { dist.set(k, [c + 5, org]); push(c + 5, node, l2, org); }
           }
         }
       }
-      transit = { key, ride };
+      transit = { key, ride, origin: rideOrigin };
     }
     function jobTransit(job) {
       if (!transit || job.lat == null || job.lng == null) return null;
@@ -1195,9 +1197,9 @@
         if (!isFinite(r)) continue;
         const w = walkMinutes(d);
         const tot = r + w;
-        if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w };
+        if (!best || tot < best.min) best = { key: transit.key, min: tot, st: stationsData[i].name, walkMin: w, org: (transit.origin && transit.origin[i] >= 0) ? stationsData[transit.origin[i]].name : null };
       }
-      job._transit = best || { key: transit.key, min: null, st: null, walkMin: null };
+      job._transit = best || { key: transit.key, min: null, st: null, walkMin: null, org: null };
       return job._transit;
     }
     function effDist(job) {
@@ -1747,8 +1749,11 @@
           : (job.jobType === "介護" ? "bg-[#ecf4fc] text-[#1864d0] border-[#bcd8fc]" : "bg-[#f0f4f4] text-[#344050] border-gray-200");
 
         const tInfo = (travelMode === "station" && baseCoords && selectedStations.length > 0) ? jobTransit(job) : null;
+        const walkOnly = tInfo && tInfo.min != null && tInfo.org && tInfo.org === tInfo.st && (tInfo.min - tInfo.walkMin) < 1;
         const transitBadge = (tInfo && tInfo.min != null)
-          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-train text-[10px]"></i> 約${Math.round(tInfo.min)}分（${escapeHtml(tInfo.st)}駅から徒歩${Math.max(1, Math.round(tInfo.walkMin))}分）</span>`
+          ? (walkOnly
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-person-walking text-[10px]"></i> ${escapeHtml(tInfo.st)}駅から徒歩${Math.max(1, Math.round(tInfo.walkMin))}分</span>`
+            : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-train text-[10px]"></i> ${tInfo.org ? escapeHtml(tInfo.org) + "駅から" : ""}約${Math.round(tInfo.min)}分（${escapeHtml(tInfo.st)}駅から徒歩${Math.max(1, Math.round(tInfo.walkMin))}分）</span>`)
           : "";
         const distBadge = transitBadge || ((job.distanceKm != null)
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold"><i class="fa-solid fa-route text-[10px]"></i> ${job.distanceKm.toFixed(1)}km</span>`
