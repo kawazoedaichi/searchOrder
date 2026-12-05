@@ -525,7 +525,8 @@
     let railGraph = null;
     let stationGrid = null;
     let transit = null;
-    let allowedLines = null;
+    let excludedLines = new Set();
+    let transitAll = null;
     let near500 = localStorage.getItem("so_near_500") !== "0";
     let near1000 = localStorage.getItem("so_near_1000") === "1";
     if (!near500 && !near1000) near500 = true;
@@ -536,7 +537,7 @@
     function toggleAltRoute(id, checked) {
       if (checked) altRouteJobIds.add(id); else altRouteJobIds.delete(id);
     }
-    const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
+    const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120, 150];
     let currentRegion = "all";
     let currentJobType = "all";
     let currentPref = "all";
@@ -1197,14 +1198,11 @@
       railGraph = { adj };
       return railGraph;
     }
-    function transitKey() { return baseCoords ? `tr|${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${[...selectedStations].sort((a, b) => a - b).join(",")}|${allowedLines ? [...allowedLines].sort().join(",") : "ALL"}` : ""; }
-    function ensureTransit() {
-      if (!baseCoords || selectedStations.length === 0 || !stationsData) { transit = null; return; }
-      const key = transitKey();
-      if (transit && transit.key === key) return;
+    function transitKey() { return baseCoords ? `tr|${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${[...selectedStations].sort((a, b) => a - b).join(",")}|${excludedLines.size ? [...excludedLines].sort().join(",") : "ALL"}` : ""; }
+    function runTransit(excl) {
       buildRailGraph();
-      if (!railGraph) { transit = null; return; }
-      const lineOK = l => allowedLines == null || allowedLines.has(l);
+      if (!railGraph) return null;
+      const lineOK = l => !excl || !excl.has(l);
       const n = stationsData.length;
       const ride = new Array(n).fill(Infinity);
       const rideOrigin = new Array(n).fill(-1);
@@ -1239,7 +1237,7 @@
       }
       while (heap.length) {
         const [c, node, line, org] = pop();
-        if (c > 140) break; // 表示上限120分＋徒歩分の余裕で打ち切り
+        if (c > 185) break; // 表示上限150分＋徒歩分の余裕で打ち切り
         if (c > getD(node + "|" + line)) continue;
         if (c < ride[node]) { ride[node] = c; rideOrigin[node] = org; rideKey[node] = node + "|" + line; }
         for (const e of railGraph.adj[node]) {
@@ -1260,7 +1258,37 @@
           }
         }
       }
-      transit = { key, ride, origin: rideOrigin, parent, rideKey, routeCache: {} };
+      const lineMin = new Map();
+      for (let i = 0; i < n; i++) {
+        if (!isFinite(ride[i]) || !rideKey[i]) continue;
+        let k = rideKey[i];
+        const seenLn = new Set();
+        let guard = 0;
+        while (k && guard++ < 300) {
+          const sep = k.lastIndexOf("|");
+          const ln = k.slice(sep + 1);
+          if (ln !== "__walk" && !seenLn.has(ln)) {
+            seenLn.add(ln);
+            if (ride[i] < (lineMin.has(ln) ? lineMin.get(ln) : Infinity)) lineMin.set(ln, ride[i]);
+          }
+          k = parent.get(k);
+        }
+      }
+      return { ride, origin: rideOrigin, parent, rideKey, routeCache: {}, lineMin };
+    }
+    function ensureTransit() {
+      if (!baseCoords || selectedStations.length === 0 || !stationsData) { transit = null; return; }
+      const key = transitKey();
+      if (transit && transit.key === key) return;
+      const t = runTransit(excludedLines.size ? excludedLines : null);
+      transit = t ? Object.assign({ key }, t) : null;
+    }
+    function ensureTransitAll() {
+      if (!baseCoords || selectedStations.length === 0 || !stationsData) { transitAll = null; return; }
+      const key = `trall|${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${[...selectedStations].sort((a, b) => a - b).join(",")}`;
+      if (transitAll && transitAll.key === key) return;
+      const t = runTransit(null);
+      transitAll = t ? { key, lineMin: t.lineMin } : null;
     }
     function buildRoute(i) {
       if (!transit || !transit.rideKey) return null;
@@ -1276,16 +1304,25 @@
           k = transit.parent.get(k);
         }
         states.reverse();
-        const skel = [];
-        for (let j = 0; j < states.length; j++) {
-          if (j === 0 || j === states.length - 1 || (states[j].line !== states[j - 1].line && states[j].line !== "__walk")) {
-            if (skel[skel.length - 1] !== states[j].node) skel.push(states[j].node);
+        const pts = [states[0].node];
+        let transfers = 0;
+        let seenRail = states[0].line !== "__walk";
+        for (let j = 1; j < states.length; j++) {
+          if (states[j].line === states[j - 1].line) continue;
+          if (states[j].line === "__walk") {
+            if (pts[pts.length - 1] !== states[j - 1].node) pts.push(states[j - 1].node);
+            if (pts[pts.length - 1] !== states[j].node) pts.push(states[j].node);
+          } else {
+            if (pts[pts.length - 1] !== states[j - 1].node) pts.push(states[j - 1].node);
+            if (seenRail) transfers++; else seenRail = true;
           }
         }
-        if (skel.length >= 2) {
-          result = skel.length <= 3
-            ? skel.map(x => stationsData[x].name + "駅").join("→")
-            : `${stationsData[skel[0]].name}駅→${stationsData[skel[skel.length - 1]].name}駅（乗換${skel.length - 2}回）`;
+        const lastNode = states[states.length - 1].node;
+        if (pts[pts.length - 1] !== lastNode) pts.push(lastNode);
+        if (pts.length >= 2) {
+          result = pts.length <= 5
+            ? pts.map(x => stationsData[x].name + "駅").join("→")
+            : `${stationsData[pts[0]].name}駅→${stationsData[lastNode].name}駅（乗換${transfers}回）`;
         }
       }
       transit.routeCache[i] = result;
@@ -1394,8 +1431,8 @@
       let sel = cands.filter(c => c.d <= 0.8).map(c => c.i);
       if (sel.length === 0 && cands.length) sel = [cands[0].i];
       selectedStations = sel;
-      allowedLines = new Set();
-      for (const c of cands) for (const l of stationsData[c.i].lines) allowedLines.add(l);
+      excludedLines = new Set();
+      transitAll = null;
       transit = null;
       renderStationUI();
       applyFilters();
@@ -1428,14 +1465,9 @@
         wrap.appendChild(b);
       }
       wrap.classList.remove("hidden");
-      const lineSet = [];
-      for (const i of candidateStations) for (const l of stationsData[i].lines) if (!lineSet.includes(l)) lineSet.push(l);
       linesWrap.innerHTML = "";
-      const ll = document.createElement("span");
-      ll.className = "text-xs font-bold text-gray-600"; ll.textContent = "路線:";
-      linesWrap.appendChild(ll);
-      for (const l of lineSet) {
-        const on = allowedLines == null || allowedLines.has(l);
+      const mkLineChip = (l) => {
+        const on = !excludedLines.has(l);
         const b = document.createElement("button");
         b.type = "button";
         b.className = on
@@ -1444,13 +1476,34 @@
         b.textContent = l;
         b.onclick = () => toggleLineAllowed(l);
         linesWrap.appendChild(b);
+      };
+      const mainLines = [];
+      for (const i of selectedStations) for (const l of stationsData[i].lines) if (!mainLines.includes(l)) mainLines.push(l);
+      if (mainLines.length) {
+        const ll = document.createElement("span");
+        ll.className = "text-xs font-bold text-gray-600"; ll.textContent = "メイン路線:";
+        linesWrap.appendChild(ll);
+        for (const l of mainLines) mkLineChip(l);
+      }
+      ensureTransitAll();
+      const limNow = currentLimit();
+      let subLines = [];
+      if (transitAll && transitAll.lineMin) {
+        subLines = [...transitAll.lineMin.entries()]
+          .filter(([l, d]) => d <= limNow && !mainLines.includes(l))
+          .sort((a, b) => a[1] - b[1]).map(([l]) => l);
+      }
+      if (subLines.length) {
+        const ll2 = document.createElement("span");
+        ll2.className = "text-xs font-bold text-gray-600"; ll2.textContent = "サブ路線（乗り換え）:";
+        linesWrap.appendChild(ll2);
+        for (const l of subLines) mkLineChip(l);
       }
       linesWrap.classList.remove("hidden");
       if (selectedStations.length) {
         info.classList.remove("hidden");
-        const allCandLines = [...new Set(candidateStations.flatMap(i => stationsData[i].lines))];
-        const excludedLines = allowedLines ? allCandLines.filter(l => !allowedLines.has(l)) : [];
-        document.getElementById("stationInfoText").textContent = `駅近: ${selectedStations.map(i => stationsData[i].name + "駅").join("・")}から電車で着ける範囲を表示中（徒歩・乗り換え込みの目安／バスは含みません）${excludedLines.length ? "／使わない路線: " + excludedLines.join("・") : ""}`;
+        const excludedList = [...excludedLines];
+        document.getElementById("stationInfoText").textContent = `駅近: ${selectedStations.map(i => stationsData[i].name + "駅").join("・")}から電車で着ける範囲を表示中（徒歩・乗り換え込みの目安／バスは含みません）${excludedList.length ? "／使わない路線: " + excludedList.join("・") : ""}`;
       } else {
         info.classList.add("hidden");
       }
@@ -1464,11 +1517,7 @@
       applyFilters();
     }
     function toggleLineAllowed(line) {
-      if (!allowedLines) {
-        allowedLines = new Set();
-        for (const i of candidateStations) for (const l of stationsData[i].lines) allowedLines.add(l);
-      }
-      if (allowedLines.has(line)) allowedLines.delete(line); else allowedLines.add(line);
+      if (excludedLines.has(line)) excludedLines.delete(line); else excludedLines.add(line);
       transit = null;
       renderStationUI();
       applyFilters();
@@ -1480,13 +1529,12 @@
       if (!r || !scale) return;
       if (kmScaleHtml === null) kmScaleHtml = scale.innerHTML;
       if (travelMode === "station") {
-        r.min = 1; r.max = TIME_STEPS.length + 1; r.value = TIME_STEPS.length + 1;
+        r.min = 1; r.max = TIME_STEPS.length; r.value = TIME_STEPS.length;
         scale.innerHTML = TIME_STEPS.map((t, i) => i === 0
           ? `<span class="absolute left-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(1)">${t}分</span>`
           : (i === TIME_STEPS.length - 1
-            ? `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: 82%" onclick="setDistancePreset(${i + 1})">${t}</span>`
-            : `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: ${i * 12.5}%" onclick="setDistancePreset(${i + 1})">${t}</span>`)).join("")
-          + `<span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(${TIME_STEPS.length + 1})">制限なし</span>`;
+            ? `<span class="absolute right-0 cursor-pointer hover:text-[#1864d0]" onclick="setDistancePreset(${i + 1})">${t}分</span>`
+            : `<span class="absolute -translate-x-1/2 cursor-pointer hover:text-[#1864d0]" style="left: ${i * 12.5}%" onclick="setDistancePreset(${i + 1})">${t}</span>`)).join("");
       } else {
         r.min = 1; r.max = 51; r.value = 51;
         scale.innerHTML = kmScaleHtml;
@@ -1495,7 +1543,7 @@
     }
     function currentLimit() {
       const v = parseInt(document.getElementById("distanceRange").value, 10);
-      if (travelMode === "station") return v > TIME_STEPS.length ? Infinity : TIME_STEPS[v - 1];
+      if (travelMode === "station") return TIME_STEPS[Math.min(Math.max(v, 1), TIME_STEPS.length) - 1];
       return v >= 51 ? Infinity : v;
     }
 
@@ -1661,7 +1709,7 @@
 
       const rangeEl = document.getElementById("distanceRange");
       if (travelMode === "station") {
-        if (parseInt(rangeEl.value, 10) > TIME_STEPS.length) { rangeEl.value = 4; onDistanceRangeInput(4, false); }
+        if (parseInt(rangeEl.value, 10) >= TIME_STEPS.length) { rangeEl.value = 4; onDistanceRangeInput(4, false); }
       } else if (parseInt(rangeEl.value, 10) >= 51) {
         rangeEl.value = 5;
         onDistanceRangeInput(5, false);
@@ -1681,7 +1729,7 @@
       selectedStations = [];
       transit = null;
       renderStationUI();
-      if (travelMode === "station") setDistancePreset(TIME_STEPS.length + 1); else setDistancePreset(51);
+      if (travelMode === "station") setDistancePreset(TIME_STEPS.length); else setDistancePreset(51);
       document.getElementById("sortSelect").value = "newest";
       applyFilters();
     }
@@ -1692,13 +1740,9 @@
       const badge = document.getElementById("distanceBadge");
       const status = document.getElementById("sliderStatusText");
       if (travelMode === "station") {
-        if (num > TIME_STEPS.length) {
-          badge.textContent = "制限なし";
-          status.textContent = "全件表示中";
-        } else {
-          badge.textContent = `${TIME_STEPS[num - 1]}分`;
-          status.textContent = `約${TIME_STEPS[num - 1]}分以内`;
-        }
+        const st = TIME_STEPS[Math.min(Math.max(num, 1), TIME_STEPS.length) - 1];
+        badge.textContent = `${st}分`;
+        status.textContent = `約${st}分以内`;
       } else if (num >= 51) {
         badge.textContent = "制限なし";
         status.textContent = "全件表示中";
@@ -1708,7 +1752,7 @@
       }
       if (shouldFilter) {
         clearTimeout(sliderDebounceTimer);
-        sliderDebounceTimer = setTimeout(() => applyFilters(), 80);
+        sliderDebounceTimer = setTimeout(() => { if (travelMode === "station") renderStationUI(); applyFilters(); }, 80);
       }
     }
 
@@ -1943,7 +1987,7 @@
           if (!t || t.min == null) continue;
           const nm = jobRouteNearMeters(job);
           const nearOk = nm != null && ((near500 && nm <= 500) || (near1000 && nm <= 1000));
-          if (!nearOk) { if (curLim === Infinity || t.min <= curLim) { countNoNear++; if (!near1000 && nm != null && nm <= 1000) countNear1k++; } continue; }
+          if (!nearOk) { if (t.min <= curLim) { countNoNear++; if (!near1000 && nm != null && nm <= 1000) countNear1k++; } continue; }
           countInf++;
           for (const s of steps) if (t.min <= s) counts[s]++;
         }
@@ -1953,10 +1997,6 @@
         if (hit) {
           noDataWidenTarget = TIME_STEPS.indexOf(hit) + 1;
           label = `${hit}分に広げる（${counts[hit]}件）`;
-          reason = (originWalk != null && originWalk >= 10 ? `最寄り駅まで徒歩約${Math.round(originWalk)}分かかります。` : "") + `現在の${curLim}分以内では0件でした。`;
-        } else if (countInf > 0 && curLim !== Infinity) {
-          noDataWidenTarget = TIME_STEPS.length + 1;
-          label = `制限なしにする（${countInf}件）`;
           reason = (originWalk != null && originWalk >= 10 ? `最寄り駅まで徒歩約${Math.round(originWalk)}分かかります。` : "") + `現在の${curLim}分以内では0件でした。`;
         } else if (countNoNear > 0) {
           reason = `駅から${near1000 ? "1km" : "500m"}以内の案件がありません（時間内には${countNoNear}件あります）。`;
