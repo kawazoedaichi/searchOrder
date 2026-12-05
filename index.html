@@ -532,6 +532,10 @@
     let stationPanelOpen = localStorage.getItem("so_station_panel") === "1";
     let noDataWidenTarget = null;
     let pendingStationPlaces = [];
+    let altRouteJobIds = new Set();
+    function toggleAltRoute(id, checked) {
+      if (checked) altRouteJobIds.add(id); else altRouteJobIds.delete(id);
+    }
     const TIME_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
     let currentRegion = "all";
     let currentJobType = "all";
@@ -2083,7 +2087,7 @@
             : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold"><i class="fa-solid fa-train text-[10px]"></i> ${tInfo.route ? escapeHtml(tInfo.route) + " " : (tInfo.org ? escapeHtml(tInfo.org) + "駅から" : "")}約${Math.round(tInfo.min)}分（${escapeHtml(tInfo.st)}駅から徒歩${(tInfo.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.walkMin))}分））</span>`)
           : "";
         const altBadge = (tInfo && tInfo.alt)
-          ? `<div class="mt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-50 text-gray-600 border border-gray-200 text-[11px] font-bold"><i class="fa-solid fa-train text-[9px]"></i> 別ルート: ${tInfo.alt.route ? escapeHtml(tInfo.alt.route) + " " : (tInfo.alt.org ? escapeHtml(tInfo.alt.org) + "駅から" : "")}約${Math.round(tInfo.alt.min)}分（${escapeHtml(tInfo.alt.st)}駅から徒歩${(tInfo.alt.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.alt.walkMin))}分））</span></div>`
+          ? `<div class="mt-1"><label onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-50 text-gray-600 border border-gray-200 text-[11px] font-bold cursor-pointer"><input type="checkbox" ${altRouteJobIds.has(job.id) ? "checked" : ""} onchange="toggleAltRoute('${job.id}', this.checked)" class="w-3.5 h-3.5 accent-[#1864d0] cursor-pointer"> 別ルート: ${tInfo.alt.route ? escapeHtml(tInfo.alt.route) + " " : (tInfo.alt.org ? escapeHtml(tInfo.alt.org) + "駅から" : "")}約${Math.round(tInfo.alt.min)}分（${escapeHtml(tInfo.alt.st)}駅から徒歩${(tInfo.alt.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(tInfo.alt.walkMin))}分））</label></div>`
           : "";
         const distBadge = transitBadge || ((job.distanceKm != null)
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold"><i class="fa-solid fa-route text-[10px]"></i> ${job.distanceKm.toFixed(1)}km</span>`
@@ -2122,12 +2126,12 @@
                 </div>
                 <div class="flex items-start gap-1.5 mb-1">
                   <h2 class="flex-1 min-w-0 text-sm sm:text-base font-extrabold text-gray-900 leading-snug underline decoration-dotted decoration-gray-400 underline-offset-2 cursor-pointer" title="タップで施設名をコピー" onclick="event.stopPropagation(); copyFacilityName(this)">${escapeHtml(job.facility || "施設名未設定")}</h2>
-                  <button type="button" class="flex-none px-2 py-1 rounded-md border border-gray-300 bg-white text-[11px] font-bold text-gray-700 cursor-pointer" onclick="event.stopPropagation(); copyFacilityName(this.previousElementSibling)">施設名コピー</button>
+                  <button type="button" class="flex-none px-3.5 py-2.5 rounded-lg border border-gray-300 bg-white text-xs font-bold text-gray-700 cursor-pointer" onclick="event.stopPropagation(); copyFacilityName(this.previousElementSibling)">施設名コピー</button>
                 </div>
                 <div class="text-xs text-gray-600 flex items-center gap-1.5 mb-2">
                   <i class="fa-solid fa-location-dot text-gray-400"></i>
                   <span>${escapeHtml(job._fullAddr || (job._fullAddr = formatFullAddress(job)))}</span>
-                  <button type="button" class="flex-none px-2 py-1 rounded-md border border-gray-300 bg-white text-[11px] font-bold text-gray-700 cursor-pointer" onclick="event.stopPropagation(); copyJobAddress(this.previousElementSibling)">住所コピー</button>
+                  <button type="button" class="flex-none px-3.5 py-2.5 rounded-lg border border-gray-300 bg-white text-xs font-bold text-gray-700 cursor-pointer" onclick="event.stopPropagation(); copyJobAddress(this.previousElementSibling)">住所コピー</button>
                   ${gmapLink}
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2366,10 +2370,11 @@
         if (!selectedStations.length) return "";
         const t = jobTransit(job);
         if (!t || t.min == null) return "";
-        const walkTxt = `${t.st}駅から徒歩${(t.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(t.walkMin))}分）`;
-        const walkOnly = t.org && t.org === t.st && (t.min - t.walkMin) < 1;
-        if (walkOnly || !t.route) return walkTxt;
-        return `${t.route} 約${Math.round(t.min)}分（${walkTxt}）`;
+        const r = (altRouteJobIds.has(job.id) && t.alt) ? t.alt : t;
+        const walkTxt = `${r.st}駅から徒歩${(r.walkM || 0).toLocaleString()}m（${Math.max(1, Math.round(r.walkMin))}分）`;
+        const walkOnly = r.org && r.org === r.st && (r.min - r.walkMin) < 1;
+        if (walkOnly || !r.route) return walkTxt;
+        return `${r.route} 約${Math.round(r.min)}分（${walkTxt}）`;
       }
       if (job.distanceKm == null) return "";
       return `自宅から約${job.distanceKm.toFixed(1)}km`;
