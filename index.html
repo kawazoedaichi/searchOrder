@@ -1466,29 +1466,29 @@
       }
       wrap.classList.remove("hidden");
       linesWrap.innerHTML = "";
-      const mkLineChip = (container, l) => {
+      const mkLineChip = (container, l, onCls) => {
         const on = !excludedLines.has(l);
         const b = document.createElement("button");
         b.type = "button";
         b.className = on
-          ? "px-2.5 py-1 rounded-full border border-[#1864d0] bg-[#1864d0] text-white text-[11px] font-bold"
+          ? `px-2.5 py-1 rounded-full border ${onCls} text-white text-[11px] font-bold`
           : "px-2.5 py-1 rounded-full border border-gray-300 bg-gray-100 text-gray-400 text-[11px] font-bold line-through";
         b.textContent = l;
         b.onclick = () => toggleLineAllowed(l);
         container.appendChild(b);
       };
-      const mkLineGroup = (labelText, lines, extraCls) => {
+      const mkLineGroup = (labelText, lines, extraCls, onCls) => {
         const g = document.createElement("div");
         g.className = "w-full flex flex-wrap items-center gap-1.5" + (extraCls || "");
         const ll = document.createElement("span");
         ll.className = "text-xs font-bold text-gray-600"; ll.textContent = labelText;
         g.appendChild(ll);
-        for (const l of lines) mkLineChip(g, l);
+        for (const l of lines) mkLineChip(g, l, onCls);
         linesWrap.appendChild(g);
       };
       const mainLines = [];
       for (const i of selectedStations) for (const l of stationsData[i].lines) if (!mainLines.includes(l)) mainLines.push(l);
-      if (mainLines.length) mkLineGroup("メイン路線:", mainLines, "");
+      if (mainLines.length) mkLineGroup("メイン路線:", mainLines, "", "border-emerald-600 bg-emerald-600");
       ensureTransitAll();
       const limNow = currentLimit();
       let subLines = [];
@@ -1497,7 +1497,7 @@
           .filter(([l, d]) => d <= limNow && !mainLines.includes(l))
           .sort((a, b) => a[1] - b[1]).map(([l]) => l);
       }
-      if (subLines.length) mkLineGroup("サブ路線（乗り換え）:", subLines, " mt-2");
+      if (subLines.length) mkLineGroup("サブ路線（乗り換え）:", subLines, " mt-2", "border-[#1864d0] bg-[#1864d0]");
       linesWrap.classList.remove("hidden");
       if (selectedStations.length) {
         info.classList.remove("hidden");
@@ -1516,8 +1516,25 @@
       applyFilters();
     }
     function toggleLineAllowed(line) {
-      if (excludedLines.has(line)) excludedLines.delete(line); else excludedLines.add(line);
+      const turningOff = !excludedLines.has(line);
+      if (turningOff) excludedLines.add(line); else excludedLines.delete(line);
       transit = null;
+      if (turningOff) {
+        // この路線を切ったことで使わなくなるサブ路線は自動でオフにする
+        ensureTransitAll();
+        ensureTransit();
+        if (transit && transit.lineMin && transitAll && transitAll.lineMin) {
+          const limNow = currentLimit();
+          const mainSet = new Set();
+          for (const i of selectedStations) for (const l of stationsData[i].lines) mainSet.add(l);
+          for (const [l, d] of transitAll.lineMin.entries()) {
+            if (d > limNow || mainSet.has(l) || excludedLines.has(l)) continue;
+            const nd = transit.lineMin.get(l);
+            if (nd === undefined || nd > limNow) excludedLines.add(l);
+          }
+          transit = null;
+        }
+      }
       renderStationUI();
       applyFilters();
     }
