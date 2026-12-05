@@ -275,8 +275,14 @@
         </div>
       </div>
 
-      <!-- 都道府県ピルタブ -->
-      <div id="prefPillContainer" class="flex flex-wrap gap-1.5 text-xs"></div>
+      <!-- 都道府県ピルタブ（開閉式） -->
+      <button type="button" id="prefPanelToggle" onclick="togglePrefPanel()" class="mt-1 w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-gray-50 border border-gray-200 text-xs font-bold text-gray-800">
+        <span id="prefPanelLabel">エリア：全エリア</span>
+        <span id="prefPanelChevron">▽ 開く</span>
+      </button>
+      <div id="prefPanelBody" class="hidden">
+        <div id="prefPillContainer" class="flex flex-wrap gap-1.5 text-xs pt-1.5"></div>
+      </div>
 
       <!-- 雇用形態チップ（デフォルト：派遣・紹介予定派遣 ON、紹介 OFF） -->
       <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100">
@@ -1685,6 +1691,24 @@
       applyFilters();
     }
 
+    let prefPanelOpen = localStorage.getItem("so_pref_panel") === "1";
+    function togglePrefPanel() {
+      prefPanelOpen = !prefPanelOpen;
+      localStorage.setItem("so_pref_panel", prefPanelOpen ? "1" : "0");
+      updatePrefPanel();
+    }
+    function updatePrefPanel() {
+      const body = document.getElementById("prefPanelBody");
+      if (body) body.classList.toggle("hidden", !prefPanelOpen);
+      const ch = document.getElementById("prefPanelChevron");
+      if (ch) ch.textContent = prefPanelOpen ? "△ 閉じる" : "▽ 開く";
+      const lab = document.getElementById("prefPanelLabel");
+      if (lab) {
+        let s = "エリア：" + (currentPref === "all" ? "全エリア" : currentPref);
+        if (excludedPrefs.size) s += "（除外：" + [...excludedPrefs].join("・") + "）";
+        lab.textContent = s;
+      }
+    }
     function setPrefFilter(pref) {
       if (pref === "all") { currentPref = "all"; excludedPrefs.clear(); }
       else if (currentPref === pref) { currentPref = "all"; excludedPrefs.add(pref); }
@@ -1717,6 +1741,7 @@
         html += `<button type="button" onclick="setPrefFilter('${p}')" class="px-2.5 py-1 rounded-full font-bold transition ${excluded ? 'bg-gray-200 text-gray-400 line-through hover:bg-gray-300' : (active ? 'bg-[#1864d0] text-white' : 'bg-[#f0f4f4] text-[#344050] hover:bg-gray-200')}">${p} <span class="opacity-75 text-[10px]">${counts[p]}</span></button>`;
       });
       container.innerHTML = html;
+      updatePrefPanel();
     }
 
     function toggleEmpChip(btn, val) {
