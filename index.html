@@ -1964,7 +1964,7 @@
           : "");
 
         const gmapLink = (job.lat != null && job.lng != null)
-          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${travelMode === "station" ? "transit" : (travelMode === "bike" ? "bicycling" : "driving")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none px-2 py-1 rounded-md border border-[#1864d0] bg-[#ecf4fc] text-[11px] font-bold text-[#1864d0] cursor-pointer">経路</a>`
+          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${travelMode === "station" ? "transit" : (travelMode === "bike" ? "bicycling" : "driving")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#1864d0] bg-[#ecf4fc] text-xs font-bold text-[#1864d0] cursor-pointer"><i class="fa-solid fa-map-location-dot"></i>Googleマップ</a>`
           : "";
 
         const shiftBadges = (job.shifts || []).map(s =>
