@@ -1466,7 +1466,7 @@
       }
       wrap.classList.remove("hidden");
       linesWrap.innerHTML = "";
-      const mkLineChip = (l) => {
+      const mkLineChip = (container, l) => {
         const on = !excludedLines.has(l);
         const b = document.createElement("button");
         b.type = "button";
@@ -1475,16 +1475,20 @@
           : "px-2.5 py-1 rounded-full border border-gray-300 bg-gray-100 text-gray-400 text-[11px] font-bold line-through";
         b.textContent = l;
         b.onclick = () => toggleLineAllowed(l);
-        linesWrap.appendChild(b);
+        container.appendChild(b);
+      };
+      const mkLineGroup = (labelText, lines, extraCls) => {
+        const g = document.createElement("div");
+        g.className = "w-full flex flex-wrap items-center gap-1.5" + (extraCls || "");
+        const ll = document.createElement("span");
+        ll.className = "text-xs font-bold text-gray-600"; ll.textContent = labelText;
+        g.appendChild(ll);
+        for (const l of lines) mkLineChip(g, l);
+        linesWrap.appendChild(g);
       };
       const mainLines = [];
       for (const i of selectedStations) for (const l of stationsData[i].lines) if (!mainLines.includes(l)) mainLines.push(l);
-      if (mainLines.length) {
-        const ll = document.createElement("span");
-        ll.className = "text-xs font-bold text-gray-600"; ll.textContent = "メイン路線:";
-        linesWrap.appendChild(ll);
-        for (const l of mainLines) mkLineChip(l);
-      }
+      if (mainLines.length) mkLineGroup("メイン路線:", mainLines, "");
       ensureTransitAll();
       const limNow = currentLimit();
       let subLines = [];
@@ -1493,12 +1497,7 @@
           .filter(([l, d]) => d <= limNow && !mainLines.includes(l))
           .sort((a, b) => a[1] - b[1]).map(([l]) => l);
       }
-      if (subLines.length) {
-        const ll2 = document.createElement("span");
-        ll2.className = "text-xs font-bold text-gray-600"; ll2.textContent = "サブ路線（乗り換え）:";
-        linesWrap.appendChild(ll2);
-        for (const l of subLines) mkLineChip(l);
-      }
+      if (subLines.length) mkLineGroup("サブ路線（乗り換え）:", subLines, " mt-2");
       linesWrap.classList.remove("hidden");
       if (selectedStations.length) {
         info.classList.remove("hidden");
