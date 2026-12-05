@@ -214,8 +214,7 @@
             <span id="distanceBadge" class="text-[#1864d0] bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs">制限なし</span>
           </div>
           <div class="flex items-center gap-1">
-            <button type="button" id="modeCarBtn" onclick="setTravelMode('car')">車</button>
-            <button type="button" id="modeBikeBtn" onclick="setTravelMode('bike')">自転車</button>
+            <button type="button" id="modeCarBtn" onclick="setTravelMode('car')">車・自転車</button>
             <button type="button" id="modeStationBtn" onclick="setTravelMode('station')">駅近</button>
           </div>
           <span id="sliderStatusText" class="text-gray-500 font-medium">全件表示中</span>
@@ -507,7 +506,8 @@
     let expandedNoteIds = new Set();
     let baseCoords = null;
     let travelMode = localStorage.getItem("so_travel_mode") || "car";
-    if (!["car", "bike", "station"].includes(travelMode)) travelMode = "car";
+    if (travelMode === "bike") travelMode = "car";
+    if (!["car", "station"].includes(travelMode)) travelMode = "car";
     let roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
     let stationsData = null;
     let railGraphData = null;
@@ -1004,12 +1004,10 @@
     // ===== 道路距離（車/自転車）: 表示候補分だけ OSRM へ一括問い合わせ（無料・キー不要） =====
     function roadBaseKey() { return baseCoords ? `${baseCoords.lat.toFixed(5)},${baseCoords.lng.toFixed(5)}|${travelMode}` : ""; }
     function roadEndpoint() {
-      return travelMode === "bike"
-        ? "https://routing.openstreetmap.de/routed-bike/table/v1/bike/"
-        : "https://router.project-osrm.org/table/v1/driving/";
+      return "https://router.project-osrm.org/table/v1/driving/";
     }
     function setTravelMode(m) {
-      if (!["car", "bike", "station"].includes(m)) return;
+      if (!["car", "station"].includes(m)) return;
       travelMode = m;
       localStorage.setItem("so_travel_mode", m);
       roadFetchState = { key: "", fetching: false, failed: false, rounds: 0 };
@@ -1026,12 +1024,11 @@
       if (baseCoords) applyFilters();
     }
     function updateTravelModeUI() {
-      const car = document.getElementById("modeCarBtn"), bike = document.getElementById("modeBikeBtn"), stn = document.getElementById("modeStationBtn");
-      if (!car || !bike || !stn) return;
+      const car = document.getElementById("modeCarBtn"), stn = document.getElementById("modeStationBtn");
+      if (!car || !stn) return;
       const on = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-[#1864d0] text-white border-[#1864d0] flex-none whitespace-nowrap";
       const off = "px-2.5 py-0.5 rounded-full text-xs font-bold border bg-white text-gray-600 border-gray-300 flex-none whitespace-nowrap";
       car.className = travelMode === "car" ? on : off;
-      bike.className = travelMode === "bike" ? on : off;
       stn.className = travelMode === "station" ? on : off;
       const l = document.getElementById("distLabelText");
       if (l) l.textContent = travelMode === "station" ? "指定時間（駅近）：" : "指定距離：";
@@ -1040,7 +1037,7 @@
       const n = document.getElementById("distModeNote");
       if (n) n.textContent = text;
       const l = document.getElementById("distLabelText");
-      if (l) l.textContent = travelMode === "station" ? "指定時間（駅近）：" : (text.includes("道路距離（") ? `指定距離（道路・${travelMode === "bike" ? "自転車" : "車"}）：` : "指定距離（直線）：");
+      if (l) l.textContent = travelMode === "station" ? "指定時間（駅近）：" : (text.includes("道路距離") ? "指定距離（道路）：" : "指定距離（直線）：");
     }
     async function maybeFetchRoadDistances() {
       if (!baseCoords || travelMode === "station") return;
@@ -1052,7 +1049,7 @@
         .filter(j => j.lat != null && j.lng != null && !(j._road && j._road.key === key))
         .sort((a, b) => (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999))
         .slice(0, 100);
-      if (cands.length === 0) { setDistNote(`※道路距離（${travelMode === "bike" ? "自転車" : "車"}）で算出しています`); return; }
+      if (cands.length === 0) { setDistNote("※道路距離で算出しています"); return; }
       roadFetchState.fetching = true;
       roadFetchState.rounds++;
       setDistNote("※道路距離を計算中…");
@@ -1964,7 +1961,7 @@
           : "");
 
         const gmapLink = (job.lat != null && job.lng != null)
-          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${travelMode === "station" ? "transit" : (travelMode === "bike" ? "bicycling" : "driving")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1a73e8] text-white text-sm font-bold shadow-sm cursor-pointer"><i class="fa-solid fa-diamond-turn-right"></i>経路</a>`
+          ? `<a href="https://www.google.com/maps/dir/?api=1&${baseCoords ? `origin=${baseCoords.lat},${baseCoords.lng}&` : ""}destination=${job.lat},${job.lng}&travelmode=${travelMode === "station" ? "transit" : "driving"}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="flex-none inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1a73e8] text-white text-sm font-bold shadow-sm cursor-pointer"><i class="fa-solid fa-diamond-turn-right"></i>経路</a>`
           : "";
 
         const shiftBadges = (job.shifts || []).map(s =>
