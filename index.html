@@ -1017,7 +1017,6 @@
       setupSliderForMode();
       setDistNote(m === "station" ? "※電車で計算しています（バスは含みません）" : "※直線距離で算出しています");
       if (m === "station") {
-        document.getElementById("sortSelect").value = "distance";
         loadStations().then(() => { if (baseCoords && candidateStations.length === 0) autoPickStations(); renderStationUI(); applyFilters(); });
       }
       updateNearFilterRow();
