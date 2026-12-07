@@ -197,6 +197,11 @@
           <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near500" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('500', this.checked)"> 500m以内</label>
           <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="near1000" class="accent-emerald-600 w-4 h-4" onchange="toggleNearFilter('1000', this.checked)"> 1km以内</label>
         </div>
+        <div id="nearPointFilterRow" class="hidden mt-2 flex items-center gap-3 text-xs font-bold text-gray-700">
+          <span>地点から:</span>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="nearPoint500" class="accent-blue-600 w-4 h-4" onchange="toggleNearPointFilter('500', this.checked)"> 500m以内</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="nearPoint1000" class="accent-blue-600 w-4 h-4" onchange="toggleNearPointFilter('1000', this.checked)"> 1km以内</label>
+        </div>
         <button type="button" id="stationPanelToggle" onclick="toggleStationPanel()" class="hidden mt-2 w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">
           <span id="stationPanelLabel">駅近の詳細（駅・路線）</span>
           <span id="stationPanelChevron">▽ 開く</span>
@@ -530,6 +535,8 @@
     let near500 = localStorage.getItem("so_near_500") !== "0";
     let near1000 = localStorage.getItem("so_near_1000") === "1";
     if (!near500 && !near1000) near500 = true;
+    let nearPoint500 = localStorage.getItem("so_near_point_500") === "1";
+    let nearPoint1000 = localStorage.getItem("so_near_point_1000") === "1";
     let stationPanelOpen = localStorage.getItem("so_station_panel") === "1";
     let noDataWidenTarget = null;
     let pendingStationPlaces = [];
@@ -1352,6 +1359,20 @@
       const m = jobRouteNearMeters(job);
       return m != null && m <= threshold;
     }
+    function passesNearPointFilter(job) {
+      if (travelMode === "station") return true;
+      if (!nearPoint500 && !nearPoint1000) return true;
+      if (job.distanceKm == null) return false;
+      const threshold = nearPoint1000 ? 1000 : 500;
+      return job.distanceKm * 1000 <= threshold;
+    }
+    function toggleNearPointFilter(which, checked) {
+      if (which === "500") { nearPoint500 = checked; localStorage.setItem("so_near_point_500", checked ? "1" : "0"); }
+      else { nearPoint1000 = checked; localStorage.setItem("so_near_point_1000", checked ? "1" : "0"); }
+      const a = document.getElementById("nearPoint500"); if (a) a.checked = nearPoint500;
+      const b = document.getElementById("nearPoint1000"); if (b) b.checked = nearPoint1000;
+      applyFilters();
+    }
     function toggleNearFilter(which, checked) {
       if (!checked && ((which === "500" && !near1000) || (which === "1000" && !near500))) {
         const el = document.getElementById(which === "500" ? "near500" : "near1000");
@@ -1369,6 +1390,12 @@
       const a = document.getElementById("near500"); if (a) a.checked = near500;
       const b = document.getElementById("near1000"); if (b) b.checked = near1000;
       row.classList.toggle("hidden", !(travelMode === "station" && baseCoords && selectedStations.length > 0));
+      const prow = document.getElementById("nearPointFilterRow");
+      if (prow) {
+        const pa = document.getElementById("nearPoint500"); if (pa) pa.checked = nearPoint500;
+        const pb = document.getElementById("nearPoint1000"); if (pb) pb.checked = nearPoint1000;
+        prow.classList.toggle("hidden", !(travelMode !== "station" && baseCoords));
+      }
       updateStationPanel();
     }
     function toggleStationPanel() {
@@ -2000,6 +2027,7 @@
     function widenFromNoData() {
       if (noDataWidenTarget == null) return;
       if (noDataWidenTarget === "near1000") { toggleNearFilter("1000", true); return; }
+      if (noDataWidenTarget === "nearPoint1000") { toggleNearPointFilter("1000", true); return; }
       setDistancePreset(noDataWidenTarget);
     }
     function updateNoDataHelp() {
@@ -2045,7 +2073,19 @@
         }
       } else if (travelMode !== "station") {
         const cur = parseInt(document.getElementById("distanceRange").value, 10);
-        if (cur < 50) {
+        if (nearPoint500 || nearPoint1000) {
+          let countSlider = 0, countNear1k = 0;
+          for (const job of allJobs) {
+            if (!passesCommonFilters(job, startTs, endTs)) continue;
+            if (job.distanceKm == null) continue;
+            if (job.distanceKm <= cur) { countSlider++; if (job.distanceKm * 1000 <= 1000) countNear1k++; }
+          }
+          if (countSlider > 0) {
+            reason = `地点から${nearPoint1000 ? "1km" : "500m"}以内の案件がありません（${cur}km以内には${countSlider}件あります）。`;
+            if (!nearPoint1000 && countNear1k > 0) { noDataWidenTarget = "nearPoint1000"; label = `1km以内に広げる（${countNear1k}件）`; }
+          }
+        }
+        if (!reason && cur < 50) {
           const steps = [10, 15, 20, 30, 40, 50].filter(s => s > cur);
           const counts = {}; steps.forEach(s => counts[s] = 0);
           for (const job of allJobs) {
@@ -2104,6 +2144,7 @@
           }
         } else if (baseCoords) {
           if (job.distanceKm == null || job.distanceKm > maxDist) continue;
+          if (!passesNearPointFilter(job)) continue;
         }
 
         result.push(job);
