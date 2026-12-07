@@ -1366,6 +1366,11 @@
       if (!nearPoint500 && !nearPoint1000 && !nearPoint2000) return null;
       return nearPoint2000 ? 2000 : (nearPoint1000 ? 1000 : 500);
     }
+    function pointDisplayCapM() {
+      const th = pointThresholdM();
+      if (th == null) return null;
+      return th === 500 ? 1000 : 2000;
+    }
     function isPointTarget(job) {
       const th = pointThresholdM();
       if (th == null) return true;
@@ -2139,6 +2144,8 @@
           }
         } else if (baseCoords) {
           if (job.distanceKm == null || job.distanceKm > maxDist) continue;
+          const pCap = pointDisplayCapM();
+          if (pCap != null && job.distanceKm * 1000 > pCap) continue;
         }
 
         result.push(job);
