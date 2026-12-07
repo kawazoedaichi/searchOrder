@@ -1498,6 +1498,34 @@
           .sort((a, b) => a[1] - b[1]).map(([l]) => l);
       }
       if (subLines.length) mkLineGroup("サブ路線（乗り換え）:", subLines, " mt-2", "border-[#1864d0] bg-[#1864d0]");
+      {
+        const cpBtn = document.createElement("button");
+        cpBtn.type = "button";
+        cpBtn.className = "px-2.5 py-1 rounded-full border border-gray-400 bg-white text-gray-700 text-[11px] font-bold";
+        cpBtn.textContent = "駅・路線をコピー";
+        cpBtn.onclick = () => {
+          const stIdx = selectedStations.length ? selectedStations : candidateStations;
+          const stText = stIdx.map(i => {
+            const st = stationsData[i];
+            const d = calcDistanceKm(baseCoords.lat, baseCoords.lng, st.lat, st.lng);
+            const wm = walkMinutes(d);
+            return `${st.name}駅（徒歩${Math.round(wm * 80).toLocaleString()}m（${Math.max(1, Math.round(wm))}分））`;
+          }).join("・");
+          const ml = mainLines.filter(l => !excludedLines.has(l));
+          const sl = subLines.filter(l => !excludedLines.has(l));
+          const parts = [`近くの駅: ${stText}`];
+          if (ml.length) parts.push(`メイン路線: ${ml.join("・")}`);
+          if (sl.length) parts.push(`サブ路線（乗り換え）: ${sl.join("・")}`);
+          const text = parts.join("\n");
+          const done = () => showToast("駅・路線をコピーしました");
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done).catch(() => execCopyFacilityName(text, done));
+          } else {
+            execCopyFacilityName(text, done);
+          }
+        };
+        linesWrap.appendChild(cpBtn);
+      }
       linesWrap.classList.remove("hidden");
       if (selectedStations.length) {
         info.classList.remove("hidden");
