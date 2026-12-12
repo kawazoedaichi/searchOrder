@@ -21,9 +21,10 @@ input,select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font
 button.btn{background:var(--blue);color:#fff;border:0;border-radius:9px;padding:8px 12px;cursor:pointer;font-weight:700;font-size:13px;white-space:nowrap}
 button.ghost{background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:700}
 .note{font-size:11px;color:var(--mut);line-height:1.5}
-.seg{display:inline-flex;border:1.5px solid var(--blue);border-radius:999px;overflow:hidden}
-.seg button{border:0;background:#fff;color:var(--blue);padding:5px 10px;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap}
-.seg button.on{background:var(--blue);color:#fff}
+/* 選択ボタンの境目を分かりやすく (河添 2026-12-12 18:32): 1本ピルをやめ、隙間＋太枠の個別ボタンに。選択中は塗りつぶし＋影 */
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px}
+.seg button{border:2px solid var(--blue);border-radius:999px;background:#fff;color:var(--blue);padding:7px 12px;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap}
+.seg button.on{background:var(--blue);color:#fff;font-weight:900;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .seg button .n{font-size:11px;opacity:.85;font-weight:600}
 .quickRow{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:4px 0}
 .qlabel{font-weight:800;font-size:13px;min-width:52px}
@@ -41,7 +42,7 @@ button.ghost{background:#fff;color:#374151;border:1px solid #d1d5db;border-radiu
 #railPicker{border-top:1px dashed #d1d5db;margin-top:6px;padding-top:6px}
 #railPicker[hidden]{display:none}
 #railLines{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
-.railLine{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer}
+.railLine{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1.5px solid #b6c2bc;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer}
 .railLine input{width:17px;height:17px;accent-color:#0a7d4f;cursor:pointer}
 .railLine.off{color:#9ca3af;background:#f1f1f1;text-decoration:line-through}
 .condGroup{border:1px solid #e5e7eb;border-radius:10px;padding:6px 8px 4px;margin:6px 0}
@@ -62,8 +63,11 @@ button.ghost{background:#fff;color:#374151;border:1px solid #d1d5db;border-radiu
 #detailPanel .detailGroupEvery h2.detailGroupHead{background:#ea580c}
 .chip{padding:7px 10px}
 .sliderScale span{padding:4px 2px}
-.chip{border:1px solid var(--line);background:#f0f4f4;color:#344050;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px;font-weight:600}
-.chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.chip{border:1.5px solid #b6c2bc;background:#fff;color:#344050;border-radius:999px;padding:6px 11px;cursor:pointer;font-size:12px;font-weight:700}
+.chip.on{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:900;box-shadow:0 2px 6px rgba(0,0,0,.22)}
+.chip.on::before{content:'✓ ';font-weight:900}
+#empChips,#typeChips{display:inline-flex;flex-wrap:wrap;gap:6px}
+#detailPanel .detailGroupEvery .chip.on{background:#ea580c;border-color:#ea580c}
 .chip.exc{background:#e5e7eb;color:#9ca3af;text-decoration:line-through}
 .chip .n{opacity:.75;font-size:11px}
 .chip.off{background:#f1f1f1;color:#999;text-decoration:line-through;border-color:#ccc}
@@ -158,15 +162,14 @@ body.detailOpen{padding-bottom:150px}
 #sortNote[hidden]{display:none}
 #sortNoteBtn{flex:none;padding:5px 10px;background:#fff;color:#92400e;border:1px solid #f59e0b;border-radius:999px;font-size:12px;font-weight:900;cursor:pointer}
 @media(max-width:640px){.dbar{gap:6px;padding:8px}#detailBarClear{padding:11px 8px}#detailCopyBtn{padding:11px 8px;font-size:12px}#detailViewBtn{font-size:14px;padding:12px 6px}}
-@media(max-width:640px){.seg button{padding:6px 9px;font-size:12px}.qlabel{min-width:44px}}
+@media(max-width:640px){.seg{gap:5px}.seg button{padding:7px 9px;font-size:12px}.qlabel{min-width:44px}}
 /* 画面全体の区分け統一 (河添 2026-12-12 18:12): 毎回入れる=青 / 詳細条件=濃灰 / デフォルト=緑 / 毎回選ぶ=橙。結果は枠付き件数バーで分ける */
 #groupOnce{border:2px solid #2563eb;background:#eff6ff;border-radius:12px;padding:0 10px 10px;margin:6px 0 14px}
 h2.groupHead{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:900;letter-spacing:.01em;color:#fff;margin:0 -10px 10px;padding:10px 12px;line-height:1.25;border-radius:10px 10px 0 0}
 h2.groupHead::before{content:"";flex:none;width:6px;align-self:stretch;min-height:22px;border-radius:3px;background:rgba(255,255,255,.95)}
 h2.groupHeadOnce{background:#2563eb}
-#groupOnce .seg{border-color:#2563eb}
-#groupOnce .seg button{color:#2563eb}
-#groupOnce .seg button.on{background:#2563eb;color:#fff}
+#groupOnce .seg button{border-color:#2563eb;color:#2563eb}
+#groupOnce .seg button.on{background:#2563eb;color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.45)}
 #groupOnce button.btn{background:#2563eb}
 #groupOnce #baseLabel{color:#1d4ed8;background:#dbeafe}
 #groupOnce .railLine input{accent-color:#2563eb}
