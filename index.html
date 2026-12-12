@@ -65,7 +65,7 @@ button.ghost{background:#fff;color:#374151;border:1px solid #d1d5db;border-radiu
 .chip .n{opacity:.75;font-size:11px}
 .chip.off{background:#f1f1f1;color:#999;text-decoration:line-through;border-color:#ccc}
 .chip .use{font-weight:700}
-#detailToggle{width:100%;text-align:left;background:#f9fafb;border:1px solid #e5e7eb;color:#1f2937;border-radius:9px;padding:7px 12px;font-weight:800;cursor:pointer;font-size:13px;margin-top:6px}
+#detailToggle{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;padding:2px 0;cursor:pointer;font:inherit}
 #detailToggle .n{background:var(--blue);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:6px}
 #detailPanel{border-top:1px solid #eef1f4;margin-top:8px;padding-top:4px}
 #detailPanel[hidden]{display:none}
@@ -126,7 +126,7 @@ input[type=range]{flex:1;min-width:110px;padding:0}
 .sliderScale span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 .sliderScale span{cursor:pointer}
 
-/* 詳細検索 SUUMO風: 件数即時表示・選択中要約・下部固定ボタン (2026-12-12) */
+/* 詳細条件: 件数即時表示・選択中要約・下部固定ボタン (2026-12-12) */
 #detailSummaryBar{position:sticky;top:0;z-index:40;background:#fff;border-bottom:2px solid #bbf7d0;padding:7px 2px 6px;margin-bottom:4px}
 #detailHitRow{display:flex;align-items:center;gap:8px}
 #detailHitCount{font-size:15px;font-weight:900;color:#0a7d4f}
@@ -148,10 +148,8 @@ body.detailOpen{padding-bottom:150px}
 /* 提案3件対応 (2026-12-12): 詳細バー内コピー・保存組の初期折りたたみ・近い順の説明 */
 #detailCopyBtn{flex:none;padding:11px 12px;background:#fff;color:var(--blue);border:1.5px solid var(--blue);border-radius:12px;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap}
 #detailCopyBtn:disabled{color:#9ca3af;border-color:#d1d5db;cursor:not-allowed}
-#saveToggle{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;padding:2px 0;cursor:pointer}
-#saveToggle .saveArrow{margin-left:auto;flex:none;font-size:12px;font-weight:900;color:#0a7d4f}
+#detailToggle .saveArrow{margin-left:auto;flex:none;font-size:12px;font-weight:900;color:#0a7d4f}
 #saveSummary{font-size:11px;color:var(--mut);line-height:1.5;margin:1px 0 2px}
-#groupSaveBody[hidden]{display:none}
 #sortNote{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:6px 9px;margin:5px 0;font-size:12px;font-weight:700;color:#92400e}
 #sortNote[hidden]{display:none}
 #sortNoteBtn{flex:none;padding:5px 10px;background:#fff;color:#92400e;border:1px solid #f59e0b;border-radius:999px;font-size:12px;font-weight:900;cursor:pointer}
@@ -167,7 +165,7 @@ body.detailOpen{padding-bottom:150px}
 <label><input type="checkbox" data-fmt="notes"> 備考（条件）を入れる</label>
 <label><input type="checkbox" data-fmt="template"> 返信の定型文を入れる</label></div>
 <div class="pop" id="csvPanel" hidden><h3>データの更新（CSV取り込み）</h3>
-<p class="note">データの取り込み（CSV）は<a href="import.html">データ更新ページ</a>でやってください。取り込んだ内容はこの画面にそのまま反映されます。</p>
+<p class="note">CSVの取り込みは<a href="import.html">データ更新ページ</a>で。</p>
 <p class="note" id="dataNote"></p></div>
 </header>
 <div class="wrap">
@@ -176,7 +174,7 @@ body.detailOpen{padding-bottom:150px}
 <button type="button" id="searchToggle" aria-expanded="true">条件を畳む ▲</button></div>
 <div id="searchBody">
 <div class="condGroup condGroupOnce" id="groupOnce">
-<div class="condGroupHead"><span class="condGroupTitle">毎回入れる条件</span><span class="saveBadge no">デフォルトには入りません</span></div>
+<div class="condGroupHead"><span class="condGroupTitle">毎回入れる条件</span></div>
 <div class="quickRow"><span class="qlabel">①職種</span>
 <span class="seg" id="quickJobSeg">
 <button data-job="介護" class="on">介護 <span class="n" id="countPillKaigo"></span></button><button data-job="看護">看護 <span class="n" id="countPillKango"></span></button><button data-job="both">介護＋看護</button>
@@ -196,24 +194,29 @@ body.detailOpen{padding-bottom:150px}
 <button data-mode="integrated" class="on">車＋公共</button><button data-mode="public">公共</button><button data-mode="car">車</button>
 </span>
 <label style="font-size:12px;font-weight:700"><input type="checkbox" id="useBus" checked> バスも使う</label>
-<span class="note">公共＝電車とバス。チェックを外すとバスは使いません</span></div>
+<span class="note">公共＝電車＋バス</span></div>
 <div id="railPicker">
 <div class="quickRow"><span class="qlabel">乗る駅</span><span id="stationCandidates" class="row" style="margin:0"></span></div>
-<div class="quickRow"><span class="qlabel">路線</span><span class="note">住所を入れると、乗れる路線が出てきます。チェックを外した路線は使いません</span></div>
+<div class="quickRow"><span class="qlabel">路線</span><span class="note">住所を入れると出てきます。外した路線は使いません</span></div>
 <div id="railLines"></div>
 <p class="note" id="stationInfo" style="margin:2px 0"></p>
 <div class="row" style="margin:2px 0"><button type="button" class="chip" id="stationCopyBtn">駅・路線をコピー</button></div>
 </div>
 </div>
 <div class="condGroup condGroupSave" id="groupSave">
-<button type="button" id="saveToggle" aria-expanded="false" aria-controls="groupSaveBody"><span class="condGroupTitle">開いたときの条件（デフォルト）</span><span class="saveBadge yes">1つだけ決められます</span><span class="saveArrow" id="saveArrow">開く ▼</span></button>
-<p id="saveSummary">ページを開いたときの最初の条件を決められます。タップすると開きます。</p>
-<div id="groupSaveBody" hidden>
-<p class="note" style="margin:2px 0">ここで決めた条件が、次にページを開いたときの最初の表示になります。職種・住所・シフト・移動手段・バス・こだわり・路線はデフォルトに入りません。</p>
+<button type="button" id="detailToggle" aria-expanded="false" aria-controls="detailPanel"><span class="condGroupTitle">詳細条件（デフォルト設定可）</span><span class="n" id="detailCount">0件適用中</span><span class="saveArrow" id="detailArrow">開く ▼</span></button>
+<p id="saveSummary"></p>
+<div id="detailPanel" hidden>
+<div id="detailSummaryBar">
+<div id="detailHitRow"><span id="detailHitCount">今の条件で ―件</span>
+<button type="button" class="ghost" id="detailClearBtn">毎回選ぶ条件をクリア</button></div>
+<div id="detailSummaryChips"></div>
+</div>
+<h2 class="detailGroupHead">デフォルトにできる条件</h2>
+<p class="note" style="margin:2px 0">決めた条件が、次に開いたときの最初の表示になります。</p>
 <div class="row"><span id="defaultStatus"></span></div>
 <div class="row"><button class="btn" id="defaultSaveBtn" style="padding:7px 12px">この条件をデフォルトにする</button>
 <button class="ghost" id="defaultApplyBtn">デフォルトに戻す</button><span class="note" id="defaultMsg"></span></div>
-<p class="note" id="defaultNote" style="margin:2px 0"></p>
 <div class="row"><label style="font-size:12px;font-weight:700">移動時間 <b id="maxMinLabel">30分以内</b></label>
 <div class="sliderWrap"><input type="range" id="maxMin" min="0" max="8" step="1" value="3">
 <div class="sliderScale" id="sliderScale"></div></div></div>
@@ -223,32 +226,19 @@ body.detailOpen{padding-bottom:150px}
 <span style="font-size:12px;font-weight:700">駅から:</span>
 <label style="font-size:12px;font-weight:700"><input type="checkbox" id="near500" checked> 500m以内</label>
 <label style="font-size:12px;font-weight:700"><input type="checkbox" id="near1000" checked> 1km以内</label>
-<span class="note">公共のときだけ効きます（バスで着く案件は除きます）</span></div>
-<h3 class="saveSubHead">雇用形態</h3>
+<span class="note">公共のときだけ効きます</span></div>
 <div class="row"><span class="qlabel">雇用形態</span><span id="empChips"></span></div>
-<h3 class="saveSubHead">BO取得日時</h3>
 <div class="row"><label style="font-size:12px;font-weight:700">BO取得日時 <select id="boPeriod">
 <option value="3d">3日以内</option><option value="1m">1ヶ月以内</option><option value="1y" selected>1年以内</option><option value="none">指定なし</option></select></label>
-<span class="note">今日から自動で計算します</span></div>
-<h3 class="saveSubHead">並び替え</h3>
-<div class="row"><label style="font-size:12px;font-weight:700">並び替え <select id="sortSel" style="max-width:190px">
+</div>
+<div class="row"><label style="font-size:12px;font-weight:700">並び替え <select id="sortSel" style="max-width:250px">
 <option value="new">▼ BO取得日時が新しい順</option><option value="distance">↑↓ 近い順</option>
-<option value="billing">Max請求（可能性あり）が高い順</option></select></label><span class="saveBadge yes">デフォルトにできます</span></div>
+<option value="billing">Max請求（可能性あり）が高い順</option></select></label></div>
 <div id="sortNote" hidden><span>住所が未設定なので「近い順」にはできません。今は新しい順で表示しています。</span><button type="button" id="sortNoteBtn">②住所を入れる</button></div>
-</div>
-</div>
-<button id="detailToggle" aria-expanded="false"><span id="detailToggleLabel">詳細検索</span><span class="n" id="detailCount">0件適用中</span><span id="detailArrow"> ▼</span></button>
-<div id="detailPanel" hidden>
-<div id="detailSummaryBar">
-<div id="detailHitRow"><span id="detailHitCount">今の条件で ―件</span>
-<button type="button" class="ghost" id="detailClearBtn">詳細検索の条件を最初の状態に戻す</button></div>
-<div id="detailSummaryChips"></div>
-<p class="note" style="margin:4px 0 0">条件を変えると件数がすぐ変わります。ここにある条件はデフォルト表示には入りません。デフォルトにできる条件は、上の緑の「開いたときの条件（デフォルト）」にまとめてあります。</p>
-</div>
-<h2 class="detailGroupHead">デフォルトに入らない条件 <span class="saveBadge no">毎回入れる</span></h2>
+<h2 class="detailGroupHead">毎回選ぶ条件</h2>
 <h3 class="detailSubHead">こだわり</h3>
 <div class="row" id="kodawari"></div>
-<p class="note">車通勤可・週3日〜・未経験可は、求人の文章から拾った目安なので「可能性あり」です。選ばなくても、その条件に合う案件は出ます。夜勤あり・日勤のみはシフトのデータで決まります。准看受け入れ不可を外す・基礎研修受け入れ不可を外すは、「正看のみ」「実務者以上」など、はっきり書いてある案件だけを外します。</p>
+<p class="note">「可能性あり」は求人の文章から拾った目安です。「受け入れ不可を外す」は、はっきり書いてある案件だけ外します。</p>
 <p class="note">追加要望あれば<a href="#inquiryForm">問い合わせフォーム</a>まで送ってください（匿名で送れます）。</p>
 <h3 class="detailSubHead">施設</h3>
 <div class="row"><span class="qlabel">施設形態</span><span id="typeChips"></span></div>
@@ -258,18 +248,19 @@ body.detailOpen{padding-bottom:150px}
 </div>
 </div>
 </div>
+</div>
 <div class="resultRow"><span id="resultCount">読み込み中…</span><span id="loadMoreInfo"></span></div>
 <div id="list"></div>
 <div id="noDataView" hidden><div style="font-size:32px">🔍</div>
 <p style="font-weight:800">該当する案件がありません</p>
-<p class="note">条件をゆるめるか、詳細検索の中の「リセット」を押してください。</p>
+<p class="note">詳細条件をゆるめてください。</p>
 <p class="note" id="noDataReason" style="font-weight:700;color:var(--green)"></p>
 <button type="button" class="btn" id="noDataWidenBtn" hidden></button></div>
 <div class="row" style="justify-content:center"><button class="ghost" id="moreBtn" hidden>さらに表示する</button></div>
-<p class="note">データの更新は<a href="import.html">データ更新ページ</a>でやってください。住所のずれは自動修正350件分を反映しています。</p>
+<p class="note">データの更新は<a href="import.html">データ更新ページ</a>で。</p>
 <div id="inquiryForm" style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:14px 0;background:#fff">
 <h3 style="margin:0 0 6px;font-size:15px">問い合わせ・追加要望</h3>
-<p class="note" style="margin:0 0 8px">匿名で送れます。名前や連絡先は書かなくて大丈夫です。追加してほしい条件や、使いにくいところを書いてください。</p>
+<p class="note" style="margin:0 0 8px">匿名で送れます。追加してほしい条件や、使いにくいところを書いてください。</p>
 <textarea id="inquiryText" rows="4" maxlength="2000" placeholder="例：○○の条件も追加してほしい" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px;font-size:14px"></textarea>
 <input type="text" id="inquiryHoneypot" tabindex="-1" autocomplete="off" style="display:none">
 <div class="row" style="margin:8px 0 0"><button type="button" class="btn" id="inquirySendBtn">匿名で送る</button><span class="note" id="inquiryMsg"></span></div>
@@ -300,7 +291,7 @@ const state={mode:'integrated',useBus:true,base:null,baseStations:[],candidateSt
  kodawari:new Set(),shifts:new Set([SOCore.QUICK_DEFAULTS.shift]),types:new Set(),excludedTypes:new Set(),
  empTypes:new Set(['派遣','紹介予定派遣']),
  transit:null,baseBusStops:[],osrm:new Map(),
- disabledLines:new Set(),graphLines:[],detailOpen:false,searchOpen:true,saveOpen:false,
+ disabledLines:new Set(),graphLines:[],detailOpen:false,searchOpen:true,
  jobFilter:SOCore.QUICK_DEFAULTS.job,addrIndex:[],defaultCond:null,billingStats:null,
  expandedDetails:new Set(),altRoute:new Set(),fmt:SOCore.loadFmtSettings(localStorage),noDataWiden:null};
 const KODAWARI=[['night','夜勤あり'],['dayOnly','日勤のみ'],['car','車通勤可の可能性あり'],['week3','週3日〜の可能性あり'],['unexp','未経験可の可能性あり'],['junkan','准看受け入れ不可を外す'],['kiso','基礎研修受け入れ不可を外す']];
@@ -331,7 +322,7 @@ async function load(){
  $('countPillKango').textContent=jobs.filter(j=>j.job==='看護').length.toLocaleString();
  buildUI();
  applyDefaultCond(false); // 開いたときのデフォルト条件を初期表示にする
- $('coverageNote').textContent=`バス収録: 関東4都県 ${meta.bus.kanto.n.toLocaleString()}件中 停留所500m以内 ${meta.bus.kanto.rate500}%・1km以内 ${meta.bus.kanto.rate1000}%（神奈川は500m以内 ${(meta.bus.prefStats['神奈川県'].w500/meta.bus.prefStats['神奈川県'].n*100).toFixed(1)}%）。「バスデータ未収録」と「本数が少ない（9時台3本未満）」を区別表示します。`;
+ $('coverageNote').textContent=`バスは停留所1km以内の案件だけ判定します（関東4都県では${meta.bus.kanto.rate1000}%）。`;
  $('dataNote').textContent=`求人${meta.jobs.toLocaleString()}件／Max請求（可能性あり）抽出 ${state.billingStats.jobsExtracted.toLocaleString()}件・施設${state.billingStats.facilitiesExtracted.toLocaleString()}件（表示${state.billingStats.jobsWithMaxBilling.toLocaleString()}件）／バス: 1km内 ${meta.bus.within1000.toLocaleString()}件（警告 ${meta.bus.warnLow.toLocaleString()}・3本以上 ${meta.bus.ok.toLocaleString()}）・未収録 ${meta.bus.unrecorded.toLocaleString()}件／住所修正適用 ${meta.addressFixed}件`;
  apply();
 }
@@ -352,7 +343,7 @@ function buildUI(){
  $('typeChips').innerHTML=FACILITY_TYPES.map(t=>
   `<button class="chip" data-t="${t}">${t} <span class="n">${(typeCounts[t]||0).toLocaleString()}件</span></button>`).join(' ');
  $('typeCountNote').textContent=typeStat.totalTags>typeStat.jobCount
-  ?`複数の施設形態に当てはまる案件（${typeStat.multiCount.toLocaleString()}件）は、当てはまる全部の形態で数えています。そのため件数の合計（${typeStat.totalTags.toLocaleString()}件）は案件数（${typeStat.jobCount.toLocaleString()}件）より多くなります。`
+  ?`複数に当てはまる案件は全部の形態で数えるので、合計は案件数より多くなります。`
   :'';
  $('typeChips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
   cycleChip(state.types,state.excludedTypes,b.dataset.t);syncTypeUI();apply();});
@@ -507,7 +498,7 @@ function apply(){
   list.sort((a,b)=>eff(a)-eff(b)||b.ts-a.ts);
  }else list=SOCore.sortJobs(list,sortKey);
  state.filtered=list;state.shown=100;
- // 件数バッジは、詳細検索に残るデフォルトに入らない条件だけを数える(デフォルトにできる条件は緑ボックス側)
+ // 件数バッジは、毎回選ぶ条件(こだわり・施設形態)だけを数える
  const dn=state.kodawari.size
   +state.types.size+state.excludedTypes.size
 ;
@@ -614,7 +605,7 @@ function updateNoDataHelp(){
   return;
  }
  if(!state.base){
-  $('noDataReason').textContent='条件がきつすぎるかもしれません。詳細検索の条件を減らしてみてください。';
+  $('noDataReason').textContent='条件がきつすぎるかもしれません。詳細条件をゆるめてみてください。';
   return;
  }
  const cur=maxMinVal();
@@ -732,19 +723,18 @@ function currentCond(){
   boPeriod:$('boPeriod').value,sort:$('sortSel').value};
 }
 function condText(c){
- const emp=[...c.empTypes].join('・')||'なし（0件になります）';
- const sortName={new:'BO取得日時が新しい順',distance:'近い順',billing:'Max請求（可能性あり）が高い順'}[c.sort]||c.sort;
- return `かかる時間${c.maxMin}分以内／乗り換え${c.maxTransfers==null?'制限なし':c.maxTransfers+'回まで'}／駅から徒歩${c.walkMax==null?'制限なし':c.walkMax+'m以内'}（公共のとき）／雇用形態=${emp}／BO取得日時=${SOCore.BO_PERIOD_LABELS[c.boPeriod]}／並び替え=${sortName}`;
+ const emp=[...c.empTypes].join('・')||'雇用形態なし（0件）';
+ const sortName={new:'新しい順',distance:'近い順',billing:'Max請求が高い順'}[c.sort]||c.sort;
+ const walk=c.walkMax==null?'徒歩制限なし':'徒歩'+(c.walkMax>=1000?(c.walkMax/1000)+'km':c.walkMax+'m')+'以内';
+ return `${c.maxMin}分以内・乗換${c.maxTransfers==null?'制限なし':c.maxTransfers+'回まで'}・${walk}・${emp}・BO${SOCore.BO_PERIOD_LABELS[c.boPeriod]}・${sortName}`;
 }
 function renderDefault(){
  const ss=$('saveSummary');
- if(ss&&state.defaultCond)ss.textContent=`ページを開いたときの最初の条件：${condText(state.defaultCond)}。タップすると${state.saveOpen?'畳みます':'開きます'}。`;
- const note=$('defaultNote'),status=$('defaultStatus');
- if(!note||!state.defaultCond)return;
- const cur=currentCond();
- const same=SOCore.condEquals(cur,state.defaultCond);
- if(status)status.textContent=same?'今の条件はデフォルトと同じです':'今の条件はデフォルトと違います';
- note.textContent=`今の条件：${condText(cur)}（職種・住所・シフト・移動手段・バス・こだわり・路線はデフォルトに入りません）`;
+ if(ss&&state.defaultCond){ss.textContent=condText(state.defaultCond);ss.hidden=!!state.detailOpen;}
+ const status=$('defaultStatus');
+ if(!status||!state.defaultCond)return;
+ const same=SOCore.condEquals(currentCond(),state.defaultCond);
+ status.textContent=same?'':'デフォルトと違います';
 }
 function applyDefaultCond(announce=true){
  if(!state.defaultCond)state.defaultCond=SOCore.loadDefaultCond(localStorage).cond;
@@ -758,12 +748,12 @@ function applyDefaultCond(announce=true){
  $('empChips').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',state.empTypes.has(b.dataset.e)));
  $('boPeriod').value=c.boPeriod;
  $('sortSel').value=c.sort;
- if(announce){$('defaultMsg').textContent='デフォルトの条件に戻しました（職種・住所・シフト・移動手段・バス・こだわり・路線は変更していません）';
+ if(announce){$('defaultMsg').textContent='デフォルトに戻しました';
   toast('デフォルトの条件に戻しました');}
  apply();
 }
 
-// 詳細検索 SUUMO風: 件数の即時更新・選択中条件の要約・一括クリア・下部固定ボタン
+// 詳細条件: 件数の即時更新・選択中条件の要約・一括クリア・下部固定ボタン
 function detailSummaryItems(){
  const items=[];
  for(const k of state.kodawari){
@@ -790,7 +780,7 @@ function updateDetailUI(){
  if(!wrap)return;
  const items=detailSummaryItems();
  if(!items.length){
-  wrap.innerHTML='<span class="note">詳細検索の条件は最初の状態です</span>';
+  wrap.innerHTML='<span class="note">選んでいる条件はありません</span>';
   return;
  }
  wrap.innerHTML='<span class="note" style="font-weight:800">選んでいる条件：</span>'+
@@ -799,13 +789,13 @@ function updateDetailUI(){
   items[+b.dataset.i].clear();apply();});
 }
 function clearDetailConditions(){
- // 詳細検索に残るデフォルトに入らない条件だけを最初の状態に戻す(緑ボックスのデフォルト条件は触らない)
+ // 毎回選ぶ条件だけをクリアする(デフォルト条件は触らない)
  state.kodawari.clear();
  state.types.clear();state.excludedTypes.clear();
  $('kodawari').querySelectorAll('.chip').forEach(b=>b.classList.remove('on'));
  syncTypeUI();
  apply();
- toast('詳細検索の条件を最初の状態に戻しました（住所とデフォルトの条件はそのままです）');
+ toast('毎回選ぶ条件をクリアしました');
 }
 function setDetailOpen(open){
  state.detailOpen=open;
@@ -813,16 +803,9 @@ function setDetailOpen(open){
  $('detailBar').hidden=!open;
  document.body.classList.toggle('detailOpen',open);
  $('detailToggle').setAttribute('aria-expanded',String(open));
- $('detailToggleLabel').textContent=open?'詳細検索を閉じる':'詳細検索';
- $('detailArrow').textContent=open?' ▲':' ▼';
- if(open)updateDetailUI();
-}
-function setSaveOpen(open){
- state.saveOpen=open;
- $('groupSaveBody').hidden=!open;
- $('saveToggle').setAttribute('aria-expanded',String(open));
- $('saveArrow').textContent=open?'畳む ▲':'開く ▼';
+ $('detailArrow').textContent=open?'畳む ▲':'開く ▼';
  renderDefault();
+ if(open)updateDetailUI();
 }
 function setSearchOpen(open){
  state.searchOpen=open;
@@ -851,7 +834,6 @@ function clearBase(){
 }
 // events
 $('searchToggle').onclick=()=>setSearchOpen(!state.searchOpen);
-$('saveToggle').onclick=()=>setSaveOpen(!state.saveOpen);
 $('sortNoteBtn').onclick=()=>{setSearchOpen(true);$('baseInput').scrollIntoView({behavior:'smooth',block:'center'});$('baseInput').focus();};
 function syncPopAria(){$('fmtToggle').setAttribute('aria-expanded',String(!$('fmtPanel').hidden));
  $('csvToggle').setAttribute('aria-expanded',String(!$('csvPanel').hidden));}
@@ -887,7 +869,7 @@ $('quickShiftSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{
  syncShiftUI();apply();});
 $('defaultSaveBtn').onclick=()=>{
  state.defaultCond=SOCore.saveDefaultCond(localStorage,currentCond());
- $('defaultMsg').textContent='この条件をデフォルトにしました。次に開いたときもこの条件で表示されます';
+ $('defaultMsg').textContent='この条件をデフォルトにしました';
  toast('この条件をデフォルトにしました');
  renderDefault();};
 $('defaultApplyBtn').onclick=()=>applyDefaultCond(true);
