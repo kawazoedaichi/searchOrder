@@ -2,24 +2,46 @@
 (function (root) {
   'use strict';
   const R = 6371;
-  // 河添フィードバック(2026-12-12): 開いた瞬間からデフォルト条件で検索済みにする
-  const DEFAULTS = { mode: 'integrated', maxMin: 60, maxTransfers: 1, walkMax: null };
-  // 河添フィードバック(2026-12-12 12:28): 介護/看護・住所・日勤/夜勤の3つで出る
-  const QUICK_DEFAULTS = { job: 'both', shift: 'both' }; // both=介護+看護 / 日勤+夜勤(フィルタなし)
-  // プリセット保存キー(試作専用。本番searchOrderの設定キーと衝突させない)
+  // 河添フィードバック(2026-12-12 15:36): 保存は複数保存ではなく
+  // 「開いたときのデフォルト表示」1つ。初期デフォルトは30分・乗り換え1回・
+  // 駅から徒歩1km以内・BO取得日時1年以内。移動手段は車＋公共、雇用形態は
+  // 派遣＋紹介予定派遣、バス使う、並び替えは新しい順(現行デフォルト維持)。
+  const DEFAULTS = { mode: 'integrated', maxMin: 30, maxTransfers: 1, walkMax: 1000,
+    empTypes: ['派遣', '紹介予定派遣'], boPeriod: '1y', useBus: true, sort: 'new' };
+  // 河添フィードバック(2026-12-12 15:36): 初期デフォルトは職種=介護、シフト=日勤
+  const QUICK_DEFAULTS = { job: '介護', shift: '日勤' };
+  // デフォルト表示条件の保存キー(試作専用。本番searchOrderの設定キーと衝突させない)
+  const DEFAULT_KEY = 'searchorder_renewal_proto_default_v1';
+  // 旧・名前付き複数保存のキー。移行(最初の1件をデフォルトにする)にだけ読む
   const PRESET_KEY = 'searchorder_renewal_proto_presets_v1';
-  // 保存対象(河添指示 2026-12-12 15:02・15:05で追加、15:16でこだわりを除外、
-  // 15:17で基準地点からの直線距離条件を削除): 移動手段・移動時間・乗り換え回数・
-  // 駅から徒歩・雇用形態・BO取得日時・バスの使用有無・並び替え。
-  // 職種・シフト・住所・こだわり・キーワード・都道府県・路線オン/オフ・乗る駅の選択は保存しない
+  // デフォルトにできる対象: 移動手段・移動時間・乗り換え回数・駅から徒歩・
+  // 雇用形態・BO取得日時(期間)・バスの使用有無・並び替え。
+  // 職種・シフト・住所・こだわり・キーワード・都道府県・路線オン/オフ・乗る駅の選択は入れない
   // (路線は2026-12-12に河添が「保存しちゃダメ」と確定。乗る駅は住所に紐づくため対象外)。
-  const PRESET_FIELDS = ['mode', 'maxMin', 'maxTransfers', 'walkMax',
-    'empTypes', 'dateStart', 'dateEnd', 'useBus', 'sort'];
+  // 移動手段・バスの使用有無は毎回入れる条件(河添指示 2026-12-12 15:40)で対象外
+  const COND_FIELDS = ['maxMin', 'maxTransfers', 'walkMax',
+    'empTypes', 'boPeriod', 'sort'];
+  // 移動手段: integrated=車＋公共 / public=公共(電車＋バス) / car=車。
+  // 旧保存データの 'train'(電車のみ)は 'public' に読み替える。
+  const MODE_VALUES = ['integrated', 'public', 'car'];
+  // BO取得日時の期間選択(今日から自動計算)。'none'=指定なし
+  const BO_PERIOD_VALUES = ['3d', '1m', '1y', 'none'];
+  const BO_PERIOD_LABELS = { '3d': '3日以内', '1m': '1ヶ月以内', '1y': '1年以内', 'none': '指定なし' };
   // 並び替えの選択肢(画面のセレクトと一致)。旧保存データ・不正値はデフォルトの新しい順。
-  const PRESET_SORT_VALUES = ['new', 'distance', 'billing'];
-  const PRESET_SORT_DEFAULT = 'new';
-  const PRESET_EMP_DEFAULT = ['派遣', '紹介予定派遣'];
-  const PRESET_EMP_ORDER = ['派遣', '紹介予定派遣', '紹介'];
+  const SORT_VALUES = ['new', 'distance', 'billing'];
+  const SORT_DEFAULT = 'new';
+  const EMP_DEFAULT = ['派遣', '紹介予定派遣'];
+  const EMP_ORDER = ['派遣', '紹介予定派遣', '紹介'];
+  // BO取得日時の期間 → 開始時刻(その日の0時)。今日基準で自動計算する。
+  function boPeriodStartTs(period, now) {
+    if (!BO_PERIOD_VALUES.includes(period) || period === 'none') return null;
+    const d = new Date(now == null ? Date.now() : now);
+    d.setHours(0, 0, 0, 0);
+    if (period === '3d') d.setDate(d.getDate() - 2); // 今日を含む3日間
+    else if (period === '1m') d.setMonth(d.getMonth() - 1);
+    else if (period === '1y') d.setFullYear(d.getFullYear() - 1);
+    return d.getTime();
+  }
   function haversineKm(aLat, aLng, bLat, bLng) {
     if ([aLat, aLng, bLat, bLng].some(v => v == null || !isFinite(v))) return null;
     const dLat = (bLat - aLat) * Math.PI / 180, dLng = (bLng - aLng) * Math.PI / 180;
@@ -128,7 +150,18 @@
     const unexpStrict = /未経験\s*(可|可能|OK|ok|歓迎|相談可|でも|者歓迎)|経験不問|無資格\s*(可|OK)/;
     const unexpTemplate = /未経験者も丁寧に指導|未経験の方も丁寧に指導/;
     const unexpNg = /未経験\s*(不可|NG)|経験必須|経験者優遇のみ/.test(normalizeText(all));
+    // 准看完全NG(河添 2026-12-12 15:43「准看が完全にNGを省きたい」)。
+    // 明示表記がある案件だけを除外対象にする。可能表記・准看請求・看護枠金額は裏付け。
+    const junkanNgRe = /正看(護師)?のみ|准看(護師)?(は|が)?(不可|NG|ng|ダメ|だめ|×|✕)|正看(護師)?限定/;
+    const junkanOkRe = /准看(護師)?(も)?(可能|可|OK|ok|受け入れ|受入)|准看(護師)?[^0-9]{0,12}[0-9,]{3,5}\s*円|看護枠[^0-9]{0,8}[0-9,]{3,5}\s*円/;
+    const junkanNg = junkanNgRe.test(normalizeText(all));
+    // 基礎研修受け入れ不可(河添 2026-12-12 15:44)。実務者以上・介護福祉士のみ等の明示だけ除外。
+    const kisoNgRe = /実務者(研修)?以上|介護福祉士のみ|初任者(研修)?(は|が)?(不可|NG|ダメ)|基礎研修(は|が)?(不可|NG|ダメ)/;
+    const kisoNg = kisoNgRe.test(normalizeText(all));
     return {
+      junkan: !junkanNg, junkanNg, junkanEv: evidence(all, junkanNgRe),
+      junkanSupport: junkanOkRe.test(normalizeText(all)), junkanSupportEv: evidence(all, junkanOkRe),
+      kiso: !kisoNg, kisoNg, kisoEv: evidence(all, kisoNgRe),
       night: shifts.includes('夜勤'),
       dayOnly: shifts.length === 1 && shifts[0] === '日勤',
       car: !carNg && carRe.test(normalizeText(all)),
@@ -140,6 +173,64 @@
       unexpEv: evidence(all, unexpStrict) || evidence(all, unexpTemplate),
       unexpKind: unexpStrict.test(normalizeText(all)) ? '明記' : (unexpTemplate.test(normalizeText(all)) ? '定型文' : null),
     };
+  }
+  // 路線名の表示・分離(河添指示 2026-12-12 15:40。SUUMO式に事業者名付きで分かる名前)。
+  // 同名で別都市の路線が合体している8路線は、駅の都道府県で分ける。
+  // station: {pref, lng}。分からない場合は元の名前のまま。
+  const LINE_SPLIT = {
+    '東西線': { '東京都': '東京メトロ東西線', '千葉県': '東京メトロ東西線', '北海道': '札幌市営地下鉄東西線', '京都府': '京都市営地下鉄東西線', '宮城県': '仙台市地下鉄東西線' },
+    '南北線': { '東京都': '東京メトロ南北線', '宮城県': '仙台市地下鉄南北線', '北海道': '札幌市営地下鉄南北線', '大阪府': '北大阪急行南北線' },
+    '三田線': { '東京都': '都営三田線', '兵庫県': '神戸電鉄三田線' },
+    '長野線': { '長野県': '長野電鉄長野線', '大阪府': '近鉄長野線' },
+    '山口線': { '山口県': 'JR山口線', '島根県': 'JR山口線', '埼玉県': '西武山口線', '東京都': '西武山口線' },
+    '山田線': { '岩手県': 'JR山田線', '三重県': '近鉄山田線' },
+    '城北線': { '愛媛県': '伊予鉄道城北線', '愛知県': '東海交通事業城北線' },
+  };
+  // 事業者名がないと、どこの線か分からないもの
+  const LINE_PREFIX = {
+    '神戸線': '阪急神戸線', '宝塚線': '阪急宝塚線', '空港線': '福岡市地下鉄空港線',
+    '大阪線': '近鉄大阪線', '名古屋線': '近鉄名古屋線', '橿原線': '近鉄橿原線',
+    '南大阪線': '近鉄南大阪線', '粟生線': '神戸電鉄粟生線', '有馬線': '神戸電鉄有馬線',
+    '第一期線': '鹿児島市電第一期線', '第二期線': '鹿児島市電第二期線',
+    '小田原線': '小田急小田原線', '池袋線': '西武池袋線', '東上本線': '東武東上本線',
+    '伊勢崎線': '東武伊勢崎線', '浅草線': '都営浅草線', '大江戸線': '都営大江戸線',
+    '丸ノ内線': '東京メトロ丸ノ内線', '有楽町線': '東京メトロ有楽町線',
+    '副都心線': '東京メトロ副都心線', '半蔵門線': '東京メトロ半蔵門線',
+    '千代田線': '東京メトロ千代田線', '日比谷線': '東京メトロ日比谷線',
+    '銀座線': '東京メトロ銀座線', '御堂筋線': '大阪メトロ御堂筋線',
+    '谷町線': '大阪メトロ谷町線', '四つ橋線': '大阪メトロ四つ橋線',
+    '千日前線': '大阪メトロ千日前線', '堺筋線': '大阪メトロ堺筋線',
+    '長堀鶴見緑地線': '大阪メトロ長堀鶴見緑地線', '今里筋線': '大阪メトロ今里筋線',
+  };
+  function lineDisplayName(line, station) {
+    if (!line || line === '__walk') return line;
+    if (line === '中央線') {
+      const pref = station && station.pref;
+      if (pref === '大阪府') return '大阪メトロ中央線';
+      if (pref === '岐阜県' || pref === '愛知県') return 'JR中央本線';
+      if (pref === '長野県' && station.lng != null && station.lng < 137.9) return 'JR中央本線';
+      return 'JR中央線';
+    }
+    const split = LINE_SPLIT[line];
+    if (split && station && split[station.pref]) return split[station.pref];
+    return LINE_PREFIX[line] || line;
+  }
+  // stations.json + rail_graph.json から、表示名で分離したグラフを作る。
+  // 合体路線の別都市どうしを結ぶ誤った辺は、両端の表示名が違うため落とす。
+  function buildLineGraph(stations, graph) {
+    const stationLines = (stations || []).map(st =>
+      [...new Set((st.lines || []).map(l => lineDisplayName(l, st)))]);
+    const adj = (stations || []).map(() => []);
+    const lineSet = new Set();
+    for (const [a, b, li, min] of (graph && graph.edges) || []) {
+      if (li < 0) { adj[a].push({ to: b, min, line: '__walk' }); adj[b].push({ to: a, min, line: '__walk' }); continue; }
+      const raw = graph.lines[li];
+      const la = lineDisplayName(raw, stations[a]), lb = lineDisplayName(raw, stations[b]);
+      if (la !== lb) continue; // 別都市の同名路線どうしの誤接続
+      lineSet.add(la);
+      adj[a].push({ to: b, min, line: la }); adj[b].push({ to: a, min, line: la });
+    }
+    return { adj, stationLines, lines: [...lineSet].sort((x, y) => x.localeCompare(y, 'ja')) };
   }
   // Dijkstra over (station,line) states; keeps transfer count per state.
   // adj: array per station of {to,min,line} line='__walk' for walking transfer.
@@ -212,17 +303,26 @@
     const states = []; let k = e.key, guard = 0;
     while (k && guard++ < 500) { const s = result.dist.get(k); if (!s) break; states.push(s); k = s.parent; }
     states.reverse();
-    const pts = [];
-    for (const s of states) if (!pts.length || pts[pts.length - 1] !== s.node) pts.push(s.node);
-    // compress consecutive same-line intermediate stations is complex; show endpoints + transfer stations
-    const show = [pts[0]];
-    for (let i = 1; i < states.length; i++) {
-      if (states[i].line !== states[i - 1].line && states[i].line !== '__walk') {
-        const node = states[i - 1].node; if (show[show.length - 1] !== node) show.push(node);
-      }
+    // 路線ごとの区間に分けて「路線名 始点駅→終点駅」で出す(河添指示 2026-12-12 15:40)
+    const segs = [];
+    let cur = null, prevNode = null;
+    for (const st of states) {
+      if (!cur || cur.line !== st.line) {
+        if (cur) segs.push(cur);
+        // 乗り換え・乗車の始点は直前の駅(状態が次の駅から始まるため)
+        cur = { line: st.line, from: prevNode == null ? st.node : prevNode, to: st.node };
+      } else cur.to = st.node;
+      prevNode = st.node;
     }
-    const last = pts[pts.length - 1]; if (show[show.length - 1] !== last) show.push(last);
-    return { text: show.map(i => stations[i].name + '駅').join('→'), transfers: e.transfers };
+    if (cur) segs.push(cur);
+    const parts = segs
+      .filter(sg => sg.line !== '__walk' || sg.from !== sg.to)
+      .map(sg => {
+        const from = stations[sg.from].name + '駅', to = stations[sg.to].name + '駅';
+        if (sg.line === '__walk') return from === to ? from : `${from}→${to} 徒歩`;
+        return from === to ? `${sg.line} ${from}` : `${sg.line} ${from}→${to}`;
+      });
+    return { text: parts.join('、'), transfers: e.transfers };
   }
   // Bus warning classification: unrecorded vs low frequency
   function busStatus(bus) {
@@ -248,20 +348,21 @@
     return best;
   }
   // Reachability decision per mode. arrival: {car,train,bus} each null or {min,...}
-  // useBus=false の時は統合モードでもバスを到達手段に入れない(河添指示 2026-12-12 15:03)
+  // 公共(public)=電車＋バス、車＋公共(integrated)=車＋電車＋バス(河添指示 2026-12-12 15:36)。
+  // useBus=false の時はバスを到達手段に入れない。旧モード名 'train' は public 扱い。
   function reachable(arrival, mode, maxMin, maxTransfers, useBus = true) {
     const trainOk = arrival.train && arrival.train.min <= maxMin && (maxTransfers == null || arrival.train.transfers <= maxTransfers);
     const carOk = arrival.car && arrival.car.min <= maxMin;
     const busOk = useBus && arrival.bus && arrival.bus.min <= maxMin;
-    if (mode === 'train') return !!trainOk;
+    if (mode === 'public' || mode === 'train') return !!(trainOk || busOk);
     if (mode === 'car') return !!carOk;
-    return !!(carOk || trainOk || busOk); // integrated
+    return !!(carOk || trainOk || busOk); // integrated = 車＋公共
   }
   function fastest(arrival, mode, useBus = true) {
     const cands = [];
-    if (mode !== 'train' && arrival.car) cands.push({ kind: 'car', min: arrival.car.min });
+    if (mode !== 'public' && mode !== 'train' && arrival.car) cands.push({ kind: 'car', min: arrival.car.min });
     if (mode !== 'car' && arrival.train) cands.push({ kind: 'train', min: arrival.train.min });
-    if (mode === 'integrated' && useBus && arrival.bus) cands.push({ kind: 'bus', min: arrival.bus.min });
+    if (mode !== 'car' && useBus && arrival.bus) cands.push({ kind: 'bus', min: arrival.bus.min });
     if (!cands.length) return null;
     return cands.sort((a, b) => a.min - b.min)[0];
   }
@@ -336,48 +437,57 @@
     return [...pre.sort(byCount), ...part.sort(byCount)].slice(0, limit)
       .map(e => ({ ...e, match: pre.includes(e) ? 'prefix' : 'partial' }));
   }
-  // --- 条件プリセット(保存対象はPRESET_FIELDSのみ) ---
-  // 旧保存データ(追加項目なし)も読めるよう、無い項目はデフォルトで補完する。
-  // 雇用形態は「全部OFF(空)」も有効な保存値なので、未設定(undefined)と区別する。
-  function presetSnapshot(cond) {
+  // --- デフォルト表示条件(1つだけ。河添指示 2026-12-12 15:36) ---
+  // 旧保存データ(名前付き複数保存・日付範囲・電車のみ等)も読めるよう読み替える。
+  // 雇用形態は「全部OFF(空)」も有効な値なので、未設定(undefined)と区別する。
+  function condSnapshot(cond, now) {
     cond = cond || {};
-    const emp = cond.empTypes == null ? PRESET_EMP_DEFAULT : [...cond.empTypes];
-    const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
+    const emp = cond.empTypes == null ? EMP_DEFAULT : [...cond.empTypes];
+    let boPeriod = cond.boPeriod;
+    if (!BO_PERIOD_VALUES.includes(boPeriod)) {
+      // 旧データの日付範囲から期間へ読み替え(意味を大きく変えない近似)
+      const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
+      const ds = date(cond.dateStart);
+      if (!ds) boPeriod = 'none';
+      else {
+        const ageDays = ((now == null ? Date.now() : now) - new Date(ds + 'T00:00:00').getTime()) / 86400000;
+        boPeriod = ageDays <= 3 ? '3d' : ageDays <= 31 ? '1m' : ageDays <= 366 ? '1y' : 'none';
+      }
+    }
     return {
-      mode: cond.mode, maxMin: cond.maxMin,
+      maxMin: cond.maxMin == null ? DEFAULTS.maxMin : cond.maxMin,
       maxTransfers: cond.maxTransfers ?? null, walkMax: cond.walkMax ?? null,
-      empTypes: PRESET_EMP_ORDER.filter(e => emp.includes(e)),
-      dateStart: date(cond.dateStart), dateEnd: date(cond.dateEnd),
-      useBus: cond.useBus == null ? true : !!cond.useBus,
-      sort: PRESET_SORT_VALUES.includes(cond.sort) ? cond.sort : PRESET_SORT_DEFAULT,
+      empTypes: EMP_ORDER.filter(e => emp.includes(e)),
+      boPeriod,
+      sort: SORT_VALUES.includes(cond.sort) ? cond.sort : SORT_DEFAULT,
     };
   }
-  function presetEquals(a, b) {
+  function condEquals(a, b) {
     if (!a || !b) return false;
-    const sa = presetSnapshot(a), sb = presetSnapshot(b);
-    return PRESET_FIELDS.every(f => JSON.stringify(sa[f]) === JSON.stringify(sb[f]));
+    const sa = condSnapshot(a), sb = condSnapshot(b);
+    return COND_FIELDS.every(f => JSON.stringify(sa[f]) === JSON.stringify(sb[f]));
   }
   // storage: localStorage互換 {getItem,setItem}。テストではモックを渡す。
-  function loadPresets(storage) {
+  // 戻り値 {cond, source} source: 'saved'|'migrated'|'factory'
+  function loadDefaultCond(storage) {
     try {
-      const raw = storage.getItem(PRESET_KEY);
-      const arr = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(arr)) return [];
-      // 旧形式の保存データは追加項目をデフォルト補完して返す(壊れない)
-      return arr.filter(p => p && p.name && p.cond)
-        .map(p => ({ ...p, cond: presetSnapshot(p.cond) }));
-    } catch (e) { return []; }
+      const raw = storage.getItem(DEFAULT_KEY);
+      if (raw) return { cond: condSnapshot(JSON.parse(raw)), source: 'saved' };
+    } catch (e) { /* 壊れていたら移行・初期値へ */ }
+    try {
+      const arr = JSON.parse(storage.getItem(PRESET_KEY) || '[]');
+      if (Array.isArray(arr) && arr.length && arr[0] && arr[0].cond) {
+        const cond = condSnapshot(arr[0].cond); // 最初の1件をデフォルトとして引き継ぐ
+        storage.setItem(DEFAULT_KEY, JSON.stringify(cond));
+        return { cond, source: 'migrated' };
+      }
+    } catch (e) { /* 移行できなければ初期値 */ }
+    return { cond: condSnapshot(DEFAULTS), source: 'factory' };
   }
-  function savePreset(storage, name, cond) {
-    const list = loadPresets(storage).filter(p => p.name !== name);
-    list.push({ name, cond: presetSnapshot(cond), savedAt: Date.now() });
-    storage.setItem(PRESET_KEY, JSON.stringify(list));
-    return list;
-  }
-  function deletePreset(storage, name) {
-    const list = loadPresets(storage).filter(p => p.name !== name);
-    storage.setItem(PRESET_KEY, JSON.stringify(list));
-    return list;
+  function saveDefaultCond(storage, cond) {
+    const snap = condSnapshot(cond);
+    storage.setItem(DEFAULT_KEY, JSON.stringify(snap));
+    return snap;
   }
 
   // --- コピー出力: 本番searchOrderの形式に合わせる(河添指示 2026-12-12) ---
@@ -605,7 +715,7 @@
     const facByAddr = (opts.facilityStations && opts.facilityStations.byAddr) || {};
     const fix = opts.addressFix || {};
     const stops = (opts.busStops && opts.busStops.stops) || [];
-    const chipCounts = { night: 0, dayOnly: 0, car: 0, week3: 0, unexp: 0, unexpStrict: 0 };
+    const chipCounts = { night: 0, dayOnly: 0, car: 0, week3: 0, unexp: 0, unexpStrict: 0, junkanNg: 0, kisoNg: 0 };
     let fixed = 0;
     const jobs = (raw || []).map(j => {
       let lat = j.lat, lng = j.lng, addrFixed = false;
@@ -618,6 +728,8 @@
       if (chips.week3) chipCounts.week3++;
       if (chips.unexp) chipCounts.unexp++;
       if (chips.unexpKind === '明記') chipCounts.unexpStrict++;
+      if (chips.junkanNg) chipCounts.junkanNg++;
+      if (chips.kisoNg) chipCounts.kisoNg++;
       let near = null;
       const entry = facByAddr[j._fullAddr];
       if (entry && entry.st && entry.st.length && !addrFixed) near = entry.st.map(([i, m]) => [i, m]);
@@ -700,7 +812,7 @@
     };
   }
 
-  const api = { convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, PRESET_KEY, PRESET_FIELDS, PRESET_EMP_DEFAULT, PRESET_SORT_VALUES, PRESET_SORT_DEFAULT, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, presetSnapshot, presetEquals, loadPresets, savePreset, deletePreset };
+  const api = { lineDisplayName, buildLineGraph, convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, DEFAULT_KEY, PRESET_KEY, COND_FIELDS, MODE_VALUES, BO_PERIOD_VALUES, BO_PERIOD_LABELS, boPeriodStartTs, EMP_DEFAULT, SORT_VALUES, SORT_DEFAULT, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, condSnapshot, condEquals, loadDefaultCond, saveDefaultCond };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
