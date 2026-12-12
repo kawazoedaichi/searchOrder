@@ -8,19 +8,18 @@
   const QUICK_DEFAULTS = { job: 'both', shift: 'both' }; // both=介護+看護 / 日勤+夜勤(フィルタなし)
   // プリセット保存キー(試作専用。本番searchOrderの設定キーと衝突させない)
   const PRESET_KEY = 'searchorder_renewal_proto_presets_v1';
-  // 保存対象(河添指示 2026-12-12 15:02・15:05で追加): 移動手段・移動時間・乗り換え回数・
-  // 駅から徒歩・こだわり・雇用形態・移動のくわしい条件(基準地点から直線距離)・BO取得日時・
-  // バスの使用有無・並び替え。
-  // 職種・シフト・住所・キーワード・都道府県・路線オン/オフ・乗る駅の選択は保存しない
+  // 保存対象(河添指示 2026-12-12 15:02・15:05で追加、15:16でこだわりを除外、
+  // 15:17で基準地点からの直線距離条件を削除): 移動手段・移動時間・乗り換え回数・
+  // 駅から徒歩・雇用形態・BO取得日時・バスの使用有無・並び替え。
+  // 職種・シフト・住所・こだわり・キーワード・都道府県・路線オン/オフ・乗る駅の選択は保存しない
   // (路線は2026-12-12に河添が「保存しちゃダメ」と確定。乗る駅は住所に紐づくため対象外)。
-  const PRESET_FIELDS = ['mode', 'maxMin', 'maxTransfers', 'walkMax', 'kodawari',
-    'empTypes', 'nearPoint', 'dateStart', 'dateEnd', 'useBus', 'sort'];
+  const PRESET_FIELDS = ['mode', 'maxMin', 'maxTransfers', 'walkMax',
+    'empTypes', 'dateStart', 'dateEnd', 'useBus', 'sort'];
   // 並び替えの選択肢(画面のセレクトと一致)。旧保存データ・不正値はデフォルトの新しい順。
   const PRESET_SORT_VALUES = ['new', 'distance', 'billing'];
   const PRESET_SORT_DEFAULT = 'new';
   const PRESET_EMP_DEFAULT = ['派遣', '紹介予定派遣'];
   const PRESET_EMP_ORDER = ['派遣', '紹介予定派遣', '紹介'];
-  const PRESET_NEAR_POINT_VALUES = [500, 1000, 2000];
   function haversineKm(aLat, aLng, bLat, bLng) {
     if ([aLat, aLng, bLat, bLng].some(v => v == null || !isFinite(v))) return null;
     const dLat = (bLat - aLat) * Math.PI / 180, dLng = (bLng - aLng) * Math.PI / 180;
@@ -347,9 +346,7 @@
     return {
       mode: cond.mode, maxMin: cond.maxMin,
       maxTransfers: cond.maxTransfers ?? null, walkMax: cond.walkMax ?? null,
-      kodawari: [...(cond.kodawari || [])].sort(),
       empTypes: PRESET_EMP_ORDER.filter(e => emp.includes(e)),
-      nearPoint: PRESET_NEAR_POINT_VALUES.filter(v => [...(cond.nearPoint || [])].map(Number).includes(v)),
       dateStart: date(cond.dateStart), dateEnd: date(cond.dateEnd),
       useBus: cond.useBus == null ? true : !!cond.useBus,
       sort: PRESET_SORT_VALUES.includes(cond.sort) ? cond.sort : PRESET_SORT_DEFAULT,
