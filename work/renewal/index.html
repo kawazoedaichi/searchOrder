@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>searchOrder リニューアル試作（SUUMO風）</title>
+<style>
+:root{--green:#0a7d4f;--blue:#1a5fb4;--amber:#b45309;--red:#c0392b;--bg:#f4f6f5;--card:#fff;--line:#d8e0dc;--mut:#5b6b64}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:#1c2b25}
+header{background:var(--green);color:#fff;padding:14px 18px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:12px;opacity:.92}
+.wrap{max-width:1080px;margin:0 auto;padding:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.panel h2{font-size:15px;margin:0 0 10px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}.tab{border:2px solid var(--green);background:#fff;color:var(--green);border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer}
+.tab.on{background:var(--green);color:#fff}.tab small{display:block;font-weight:400;font-size:11px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+input,select{padding:8px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+button.btn{background:var(--green);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:700}
+button.ghost{background:#fff;color:var(--green);border:1px solid var(--green);border-radius:8px;padding:7px 12px;cursor:pointer}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
+.chip.on{background:#e3f2ea;border-color:var(--green);color:var(--green);font-weight:700}
+.chip .n{color:var(--mut);font-size:11px}
+.note{font-size:12px;color:var(--mut);line-height:1.6}.warn{color:var(--amber);font-weight:700}.bad{color:var(--red)}
+#routeStrip{display:flex;overflow-x:auto;padding:10px 2px;gap:0;align-items:flex-start}
+.rst{flex:0 0 auto;text-align:center;width:74px;position:relative;cursor:pointer;background:none;border:0;font-size:12px;padding:0}
+.rst:before{content:"";position:absolute;top:9px;left:-37px;right:37px;height:4px;background:#9fc7b4;z-index:0}
+.rst:first-child:before{display:none}
+.rst .dot{width:18px;height:18px;border-radius:50%;background:#fff;border:4px solid var(--green);margin:0 auto;position:relative;z-index:1}
+.rst.base .dot{background:var(--green)}.rst .nm{display:block;margin-top:4px;line-height:1.3}
+.rst .nx{display:block;color:var(--mut);font-size:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:170px 1fr;gap:14px}
+.wage{font-size:26px;font-weight:800;color:var(--red);line-height:1.15}.wage small{font-size:12px;color:var(--mut);font-weight:400}
+.wage.none{font-size:15px;color:var(--mut)}
+.fac{font-size:17px;font-weight:700;margin:0 0 4px}.meta{font-size:13px;color:#33463d;line-height:1.7}
+.badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;margin:2px 4px 2px 0;background:#eef3f1;border:1px solid var(--line)}
+.badge.near{background:#e3f2ea;border-color:var(--green);color:var(--green);font-weight:700}
+.badge.fast{background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
+.badge.low{background:#fdf0e3;border-color:var(--amber);color:var(--amber);font-weight:700}
+.badge.unrec{background:#f1f1f1;color:#777}
+.badge.fix{background:#e8eefc;color:var(--blue)}
+details{font-size:13px;margin-top:6px}summary{cursor:pointer;color:var(--green)}
+footer{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media(max-width:640px){.card{grid-template-columns:1fr}.wage{font-size:22px}}
+</style></head><body>
+<header><h1>searchOrder リニューアル試作</h1>
+<p>SUUMO風カード／車＋電車＋バス統合到達判定／路線図。本番ではありません（GitHub未公開・CSV取込とGitHub同期は無効）。</p></header>
+<div class="wrap">
+<div class="panel" id="modePanel"><h2>移動手段（優先順位どおり）</h2>
+<div class="tabs" id="modeTabs">
+<button class="tab on" data-mode="integrated">車＋電車（＋バス）統合<small>デフォルト・最速手段を表示</small></button>
+<button class="tab" data-mode="train">電車のみ</button>
+<button class="tab" data-mode="car">車のみ</button>
+</div>
+<div class="row"><label>到達時間 <b id="maxMinLabel">60分以内</b></label>
+<input type="range" id="maxMin" min="10" max="150" step="5" value="60" style="flex:1">
+<label>乗り換え <select id="maxTransfers"><option value="">制限なし</option><option value="0">なし（直通）</option><option value="1">1回まで</option><option value="2">2回まで</option></select></label>
+<label>駅から徒歩 <select id="walkMax"><option value="">制限なし</option><option value="500">500m以内</option><option value="1000">1km以内</option></select></label>
+</div>
+<p class="note" id="modeNote">統合モード: 車・電車・バスのいずれかで到達できる施設だけを表示し、最速手段を緑バッジで示します。到達不可の施設は除外します（現行の欠点修正）。車時間は推定式（直線×1.35÷速度＋3分）で、表示分はOSRM取得を試み、取れた場合は「OSRM」と表示します。失敗時は推定のままです。</p>
+</div>
+
+<div class="panel" id="basePanel"><h2>基準地点・沿線・駅から探す</h2>
+<div class="row"><input id="baseInput" placeholder="駅名（例: 新宿）または住所" style="flex:1;min-width:200px">
+<button class="btn" id="baseSearchBtn">設定</button><button class="ghost" id="baseClearBtn">クリア</button>
+<span id="baseLabel" class="note">基準地点未設定（到達判定なしで全件表示）</span></div>
+<div id="baseCandidates" class="row"></div>
+<div class="row"><label>沿線 <select id="lineSelect" style="max-width:340px"></select></label>
+<span class="note">駅をクリックすると基準駅になります。「次」は次駅表示です。</span></div>
+<div id="lineNote" class="note"></div>
+<div id="routeStrip" aria-label="路線図"></div>
+</div>
+
+<div class="panel" id="filterPanel"><h2>こだわり・条件</h2>
+<div class="row" id="kodawari"></div>
+<p class="note">車通勤可・週3日〜・未経験可は「明記あり」のみ判定します（OFF＝不可ではありません）。週3日〜＝週3日以上働ける明記。カードに判定根拠（備考の該当文）を表示します。</p>
+<div class="row">
+<select id="prefSel"><option value="">都道府県: すべて</option></select>
+<select id="jobSel"><option value="">職種: すべて</option><option>介護</option><option>看護</option><option>その他</option></select>
+<select id="empSel"><option value="">雇用形態: すべて</option><option>派遣</option><option>紹介予定派遣</option><option>紹介</option></select>
+<input id="kw" placeholder="施設名・住所キーワード">
+<label>並び替え <select id="sortSel">
+<option value="new">新着順</option><option value="wage">時給が高い順</option>
+<option value="station">駅に近い順</option><option value="arrival">到達時間が短い順</option></select></label>
+</div>
+<div class="row" id="shiftChips"></div>
+</div>
+
+<div class="panel"><div class="row" style="justify-content:space-between">
+<b id="resultCount">読み込み中…</b><span class="note" id="perf"></span></div>
+<div class="note" id="coverageNote"></div></div>
+<div id="list"></div>
+<div class="row"><button class="ghost" id="moreBtn">さらに表示</button></div>
+
+<div class="panel"><h2>現行機能の扱い（試作）</h2>
+<p class="note">吸収: 基準地点検索（駅名はローカル辞書、住所は国土地理院API）／地域・職種・雇用・シフト絞り込み／選択リストとまとめてコピー／Googleマップ経路リンク。
+無効化: CSV取り込み・GitHub同期UIは試作では壊さないため無効です。データ更新は<a href="../../index.html">現行searchOrder</a>で行ってください。
+住所ズレ自動修正350件分（対象求人367件）は試作データに適用済み、判断リスト分は未修正です（カードに「住所修正済」バッジ）。</p>
+<p class="note" id="dataNote"></p></div>
+</div>
+<footer><span id="selCount">0件選択中</span><button class="btn" id="copyBtn">選択をまとめてコピー</button>
+<button class="ghost" id="selClear">解除</button><span class="note" id="copyMsg"></span></footer>
+<script src="core.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const state={mode:'integrated',base:null,baseStations:[],jobs:[],stations:[],adj:[],stationLines:[],
+ lineUnits:[],mismerged:[],meta:null,busStops:null,filtered:[],shown:60,selected:new Set(),
+ kodawari:new Set(),shifts:new Set(),transit:null,baseBusStops:[],osrm:new Map(),t0:performance.now()};
+const KODAWARI=[['night','夜勤あり'],['dayOnly','日勤のみ'],['car','車通勤可（明記）'],['week3','週3日〜（明記）'],['unexp','未経験可（明記・定型文含む）']];
+async function load(){
+ const t=performance.now();
+ const [jobs,stations,graph,lineOrder,meta,busStops]=await Promise.all([
+  fetch('data/jobs.json').then(r=>r.json()),fetch('../../stations.json').then(r=>r.json()),
+  fetch('../../rail_graph.json').then(r=>r.json()),fetch('data/line_order.json').then(r=>r.json()),
+  fetch('data/meta.json').then(r=>r.json()),fetch('data/bus_stops.json').then(r=>r.json())]);
+ state.jobs=jobs;state.stations=stations;state.meta=meta;state.busStops=busStops;
+ state.lineUnits=lineOrder.units;state.mismerged=lineOrder.mismerged;
+ state.stationLines=stations.map(s=>[...new Set(s.lines||[])]);
+ state.adj=stations.map(()=>[]);
+ for(const[a,b,li,min]of graph.edges){const line=li<0?'__walk':graph.lines[li];
+  state.adj[a].push({to:b,min,line});state.adj[b].push({to:a,min,line});}
+ buildUI();
+ $('perf').textContent=`初期データ読込 ${(performance.now()-t).toFixed(0)}ms`;
+ $('coverageNote').innerHTML=`バス収録（正直表示）: 関東4都県 ${meta.bus.kanto.n.toLocaleString()}件中 停留所500m以内 ${meta.bus.kanto.rate500}%・1km以内 ${meta.bus.kanto.rate1000}%（神奈川は500m以内 ${ (meta.bus.prefStats['神奈川県'].w500/meta.bus.prefStats['神奈川県'].n*100).toFixed(1)}%）。主要民営バス未収録のため「バスデータ未収録」と「本数が少ない（9時台3本未満）」を区別表示します。`;
+ $('dataNote').textContent=`求人${meta.jobs.toLocaleString()}件／時給抽出 ${meta.wage.extracted}件（${meta.wage.rate}%、従来608件から改善。取れない場合は「時給は詳細参照」）／バス: 1km内 ${meta.bus.within1000.toLocaleString()}件（警告 ${meta.bus.warnLow.toLocaleString()}・3本以上 ${meta.bus.ok.toLocaleString()}）・未収録 ${meta.bus.unrecorded.toLocaleString()}件／住所修正適用 ${meta.addressFixed}件（自動修正${meta.addressAutoTotal}件分、判断リスト${meta.judgmentUnfixed}件は未修正）`;
+ apply();
+}
+function buildUI(){
+ const prefs=[...new Set(state.jobs.map(j=>j.pref).filter(Boolean))].sort();
+ for(const p of prefs){const o=document.createElement('option');o.textContent=p;$('prefSel').appendChild(o);}
+ $('kodawari').innerHTML=KODAWARI.map(([k,label])=>{
+  const n=state.meta.chips[k];return `<button class="chip" data-k="${k}">${label} <span class="n">${n.toLocaleString()}件</span></button>`}).join('');
+ $('kodawari').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{toggleSet(state.kodawari,b.dataset.k);b.classList.toggle('on');apply();});
+ $('shiftChips').innerHTML=['早出','日勤','遅出','夜勤'].map(s=>`<button class="chip" data-s="${s}">${s}</button>`).join('');
+ $('shiftChips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{toggleSet(state.shifts,b.dataset.s);b.classList.toggle('on');apply();});
+ const units=[...state.lineUnits].sort((a,b)=>b.stations.length-a.stations.length);
+ $('lineSelect').innerHTML=units.map((u,i)=>`<option value="${state.lineUnits.indexOf(u)}">${esc(u.line)}（${esc(u.operator)}・${u.stations.length}駅）</option>`).join('');
+ // default: 銀座線 if present
+ const gi=state.lineUnits.findIndex(u=>u.line.includes('銀座線'));
+ if(gi>=0)$('lineSelect').value=gi;
+ renderLine();
+}
+function toggleSet(s,v){s.has(v)?s.delete(v):s.add(v)}
+function lineNotes(u){
+ const notes=[];
+ if(u.cat==='branched_or_complex')notes.push('分岐・複線あり: 支線駅が本線順に割り込む場合があります');
+ if(u.cat==='disconnected'||u.components>1)notes.push(`非連結${u.components}成分: 成分間の接続順は未確定です`);
+ if(u.line.includes('山手線'))notes.push('山手線は所属17駅のみ（実30駅、東側13駅欠落）。環状表示ではありません');
+ if(u.line.includes('大江戸線'))notes.push('大江戸線は環状部で順序が混在する場合があります');
+ if(u.line.includes('大阪環状線'))notes.push('環状線: 一周順に表示しています');
+ const base=u.line.replace(/^[0-9]+号線/,'');
+ if(state.mismerged.some(m=>base===m||u.line===m))notes.push(`「${base}」は同名別路線の誤合体8本の1つです。ここでは運営会社単位（${u.operator}）に分割表示しています`);
+ return notes;
+}
+function renderLine(){
+ const u=state.lineUnits[+$('lineSelect').value];if(!u)return;
+ $('lineNote').innerHTML=lineNotes(u).map(n=>`<span class="warn">注記:</span> ${esc(n)}`).join('<br>');
+ $('routeStrip').innerHTML=u.stations.map((name,i)=>{
+  const next=u.stations[i+1];
+  return `<button class="rst" data-station="${esc(name)}" title="${esc(name)}駅を基準にする"><span class="dot"></span><span class="nm">${esc(name)}</span><span class="nx">${next?'次: '+esc(next):'終点'}</span></button>`}).join('');
+ $('routeStrip').querySelectorAll('.rst').forEach(b=>b.onclick=()=>setBaseByStationName(b.dataset.station,u));
+}
+function stationsNear(lat,lng,km){
+ const out=[];
+ state.stations.forEach((s,i)=>{const d=SOCore.haversineKm(lat,lng,s.lat,s.lng);if(d!=null&&d<=km)out.push({i,d})});
+ return out.sort((a,b)=>a.d-b.d);
+}
+function setBase(lat,lng,label,stationIdxs){
+ state.base={lat,lng,label};
+ state.baseStations=stationIdxs&&stationIdxs.length?stationIdxs:stationsNear(lat,lng,1.2).slice(0,8).map(x=>x.i);
+ if(!state.baseStations.length){const n=stationsNear(lat,lng,5).slice(0,1);state.baseStations=n.map(x=>x.i);}
+ $('baseLabel').textContent=`基準: ${label}（乗車駅候補: ${state.baseStations.map(i=>state.stations[i].name+'駅').join('・')||'なし'}）`;
+ computeTransit();computeBaseBus();apply();
+}
+function setBaseByStationName(name,unit){
+ const cands=state.stations.map((s,i)=>[s,i]).filter(([s])=>s.name===name);
+ if(!cands.length){$('baseLabel').textContent=`${name}駅が駅データにありません`;return;}
+ let pick=cands[0];
+ if(unit){const m=cands.find(([s])=>(s.lines||[]).some(l=>unit.line.includes(l)||l.includes(unit.line.replace(/^[0-9]+号線/,''))));if(m)pick=m;}
+ setBase(pick[0].lat,pick[0].lng,`${name}駅（${(pick[0].lines||[]).join('・')}）`,[pick[1]]);
+}
+function computeTransit(){
+ if(!state.base||!state.baseStations.length){state.transit=null;return;}
+ const starts=state.baseStations.map(i=>{const d=SOCore.haversineKm(state.base.lat,state.base.lng,state.stations[i].lat,state.stations[i].lng);
+  return{i,cost:d<0.05?0:SOCore.walkMinutes(d)};});
+ state.transit=SOCore.dijkstra(state.adj,starts,{maxMin:240,stationLines:state.stationLines,
+  stations:state.stations,baseLat:state.base.lat,baseLng:state.base.lng,maxKm:200});
+}
+function computeBaseBus(){
+ state.baseBusStops=[];
+ if(!state.base||!state.busStops)return;
+ const{stops}=state.busStops;
+ for(const[lat,lng,count9,routeIds]of stops){
+  const d=SOCore.haversineKm(state.base.lat,state.base.lng,lat,lng);
+  if(d!=null&&d<=1)state.baseBusStops.push({lat,lng,count9,routes:routeIds,distM:Math.round(d*1000)});
+ }
+ state.baseBusStops.sort((a,b)=>a.distM-b.distM);
+ state.baseBusStops=state.baseBusStops.slice(0,30);
+}
+function arrivalOf(j){
+ if(!state.base)return{car:null,train:null,bus:null};
+ const straight=SOCore.haversineKm(state.base.lat,state.base.lng,j.lat,j.lng);
+ let car=SOCore.carEstimate(straight);
+ const osrm=state.osrm.get(j.id);
+ if(osrm)car={min:osrm.min,roadKm:osrm.roadKm,estimated:false};
+ let train=null;
+ if(state.transit&&j.near&&j.near.length){
+  let best=null;
+  for(const[i,m]of j.near){const r=state.transit.ride[i];if(!r)continue;
+   const min=r.cost+SOCore.walkMinutes(m/1000);
+   if(!best||min<best.min)best={min,transfers:r.transfers,station:state.stations[i].name,walkM:m,stationIdx:i};}
+  train=best;
+ }
+ let bus=null;
+ if(j.bus&&state.baseBusStops.length){
+  bus=SOCore.busEstimate(state.baseBusStops,{...j,bus:{...j.bus,routes:j.bus.routeIds}});
+ }
+ return{car,train,bus,straightKm:straight};
+}
+function apply(){
+ const t=performance.now();
+ const maxMin=+$('maxMin').value;$('maxMinLabel').textContent=maxMin+'分以内';
+ const maxTr=$('maxTransfers').value===''?null:+$('maxTransfers').value;
+ const walkMax=$('walkMax').value===''?null:+$('walkMax').value;
+ const pref=$('prefSel').value,jobT=$('jobSel').value,emp=$('empSel').value,kw=$('kw').value.trim();
+ let list=[];
+ for(const j of state.jobs){
+  if(pref&&j.pref!==pref)continue;
+  if(jobT&&j.job!==jobT)continue;
+  if(emp&&j.emp!==emp)continue;
+  if(kw&&!(j.facility+j.fullAddr).includes(kw))continue;
+  if(state.shifts.size&&![...state.shifts].some(s=>j.shifts.includes(s)))continue;
+  let ok=true;
+  for(const k of state.kodawari)if(!j.chips[k]){ok=false;break;}
+  if(!ok)continue;
+  if(walkMax!=null&&(j.nearM==null||j.nearM>walkMax))continue;
+  const arr=arrivalOf(j);j._arr=arr;j._fast=state.base?SOCore.fastest(arr,state.mode):null;
+  if(state.base&&!SOCore.reachable(arr,state.mode,maxMin,maxTr))continue; // 到達不可は除外
+  list.push(j);
+ }
+ list=SOCore.sortJobs(list,$('sortSel').value);
+ state.filtered=list;state.shown=Math.min(60,list.length)||60;
+ render();
+ $('perf').textContent=`絞り込み・並び替え ${(performance.now()-t).toFixed(0)}ms（${state.jobs.length.toLocaleString()}件走査）`;
+ fetchOsrm();
+}
+function wageHtml(j){
+ if(!j.wage)return`<div class="wage none">時給は詳細参照</div><div class="note">備考に時給明記なし</div>`;
+ const range=j.wage.max?`〜${j.wage.max.toLocaleString()}`:'';
+ return`<div class="wage"><small>時給</small> ${j.wage.min.toLocaleString()}${range}<small>円</small></div><div class="note">抽出根拠: ${esc(j.wage.src)}</div>`;
+}
+function cardHtml(j){
+ const arr=j._arr||{},fast=j._fast;
+ const nearSt=j.near&&j.near.length?state.stations[j.near[0][0]]:null;
+ const badges=[];
+ if(j.nearM!=null&&j.nearM<=500)badges.push(`<span class="badge near">駅近 ${esc(nearSt?nearSt.name+'駅':'')} 徒歩${j.nearM}m</span>`);
+ else if(nearSt)badges.push(`<span class="badge">${esc(nearSt.name)}駅から${j.nearM}m</span>`);
+ if(arr.car)badges.push(`<span class="badge ${fast&&fast.kind==='car'?'fast':''}">車 約${Math.round(arr.car.min)}分・${arr.car.roadKm.toFixed(1)}km（${arr.car.estimated?'推定':'OSRM'}）</span>`);
+ if(arr.train)badges.push(`<span class="badge ${fast&&fast.kind==='train'?'fast':''}">電車 約${Math.round(arr.train.min)}分・乗換${arr.train.transfers}回（${esc(arr.train.station)}駅 徒歩${arr.train.walkM}m）</span>`);
+ else if(state.base&&state.mode!=='car')badges.push(`<span class="badge unrec">電車 到達不可</span>`);
+ const bs=SOCore.busStatus(j.bus);
+ if(j.bus)badges.push(`<span class="badge ${bs.warn?'low':''} ${fast&&fast.kind==='bus'?'fast':''}">バス ${esc(j.bus.stop)} ${j.bus.distM}m・${esc(bs.label)}${j.bus.routeNames&&j.bus.routeNames.length?'・'+esc(j.bus.routeNames.slice(0,3).join('／')):''}${arr.bus?'・約'+Math.round(arr.bus.min)+'分(推定)':''}</span>`);
+ else badges.push(`<span class="badge unrec">${esc(bs.label)}</span>`);
+ if(j.addrFixed)badges.push(`<span class="badge fix">住所修正済（試作）</span>`);
+ const ev=[];
+ if(j.chips.carEv)ev.push('車: '+j.chips.carEv);
+ if(j.chips.weekEv)ev.push('週日数: '+j.chips.weekEv);
+ if(j.chips.unexpEv)ev.push(`未経験(${j.chips.unexpKind}): `+j.chips.unexpEv);
+ const route=arr.train?SOCore.routeText(state.transit,arr.train.stationIdx,state.stations):null;
+ const gmap=j.lat!=null?`https://www.google.com/maps/dir/?api=1&destination=${j.lat},${j.lng}&travelmode=${state.mode==='car'?'driving':'transit'}`:'#';
+ return`<article class="card" data-id="${esc(j.id)}">
+ <div>${wageHtml(j)}<div class="meta">${esc(j.job)}／${esc(j.emp)}<br>${esc(j.ftype)}</div>
+ <label class="meta"><input type="checkbox" class="sel" data-id="${esc(j.id)}" ${state.selected.has(j.id)?'checked':''}> 選択</label></div>
+ <div><p class="fac">${esc(j.facility)}</p>
+ <div class="meta">${esc(j.fullAddr)} <a href="${gmap}" target="_blank" rel="noopener">経路</a>／シフト: ${esc(j.shifts.join('・'))}／${esc(j.date||'')}</div>
+ <div>${badges.join('')}</div>
+ ${route?`<div class="meta">経路: ${esc(route.text)}（乗換${route.transfers}回）</div>`:''}
+ ${ev.length?`<div class="note">判定根拠: ${esc(ev.join(' ／ '))}</div>`:''}
+ ${j.clean?`<details><summary>詳細を見る</summary><div class="meta">${esc(j.clean)}</div></details>`:''}
+ </div></article>`;
+}
+function render(){
+ $('resultCount').textContent=`${state.filtered.length.toLocaleString()}件（${Math.min(state.shown,state.filtered.length)}件表示）`;
+ $('list').innerHTML=state.filtered.slice(0,state.shown).map(cardHtml).join('')||'<div class="panel">条件に合う施設がありません。到達時間を広げるか、統合モードに切り替えてください。</div>';
+ $('moreBtn').style.display=state.shown<state.filtered.length?'':'none';
+ $('list').querySelectorAll('.sel').forEach(c=>c.onchange=()=>{c.checked?state.selected.add(c.dataset.id):state.selected.delete(c.dataset.id);updSel();});
+ updSel();
+}
+function updSel(){$('selCount').textContent=`${state.selected.size}件選択中`;}
+async function fetchOsrm(){
+ if(!state.base||state.mode==='train')return;
+ const targets=state.filtered.slice(0,60).filter(j=>j.lat!=null&&!state.osrm.has(j.id));
+ if(!targets.length)return;
+ try{
+  const coords=[`${state.base.lng},${state.base.lat}`,...targets.map(j=>`${j.lng},${j.lat}`)].join(';');
+  const url=`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=duration,distance`;
+  const r=await fetch(url);if(!r.ok)return;
+  const d=await r.json();
+  targets.forEach((j,i)=>{const dur=d.durations?.[0]?.[i+1],dist=d.distances?.[0]?.[i+1];
+   if(dur!=null)state.osrm.set(j.id,{min:dur/60,roadKm:(dist||0)/1000});});
+  // re-render only (no re-filter to avoid loop); arrival values update
+  for(const j of state.filtered.slice(0,state.shown)){j._arr=arrivalOf(j);j._fast=SOCore.fastest(j._arr,state.mode);}
+  render();
+ }catch(e){/* 推定式フォールバックのまま */}
+}
+async function searchBase(){
+ const q=$('baseInput').value.trim();if(!q)return;
+ const name=q.replace(/駅$/,'');
+ const cands=state.stations.map((s,i)=>[s,i]).filter(([s])=>s.name===name||s.name.includes(name)).slice(0,12);
+ if(cands.length===1){setBase(cands[0][0].lat,cands[0][0].lng,cands[0][0].name+'駅',[cands[0][1]]);return;}
+ if(cands.length>1&&!/都|道|府|県|市|区|町|村|[0-9]/.test(q)){
+  $('baseCandidates').innerHTML=cands.map(([s,i])=>`<button class="chip" data-i="${i}">${esc(s.name)}駅（${esc(s.pref)}・${esc((s.lines||[]).join('・'))}）</button>`).join('');
+  $('baseCandidates').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const s=state.stations[+b.dataset.i];setBase(s.lat,s.lng,s.name+'駅',[+b.dataset.i]);});
+  return;
+ }
+ try{
+  const r=await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+encodeURIComponent(q));
+  const d=await r.json();
+  if(d&&d.length){const[lng,lat]=d[0].geometry.coordinates;setBase(lat,lng,d[0].properties.title||q);return;}
+  $('baseLabel').textContent='見つかりませんでした。駅名か住所を変えてください';
+ }catch(e){$('baseLabel').textContent='住所検索APIに接続できません。駅名で検索してください';}
+}
+// events
+$('modeTabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+ state.mode=b.dataset.mode;
+ $('modeTabs').querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));apply();});
+for(const id of['maxMin','maxTransfers','walkMax','prefSel','jobSel','empSel','sortSel'])
+ $(id).addEventListener('change',apply);
+$('maxMin').addEventListener('input',()=>{$('maxMinLabel').textContent=$('maxMin').value+'分以内';});
+let kwTimer;$('kw').addEventListener('input',()=>{clearTimeout(kwTimer);kwTimer=setTimeout(apply,300);});
+$('lineSelect').addEventListener('change',renderLine);
+$('baseSearchBtn').onclick=searchBase;
+$('baseInput').addEventListener('keydown',e=>{if(e.key==='Enter')searchBase();});
+$('baseClearBtn').onclick=()=>{state.base=null;state.transit=null;state.baseBusStops=[];state.osrm.clear();
+ $('baseLabel').textContent='基準地点未設定（到達判定なしで全件表示）';$('baseCandidates').innerHTML='';apply();};
+$('moreBtn').onclick=()=>{state.shown+=60;render();};
+$('selClear').onclick=()=>{state.selected.clear();render();};
+$('copyBtn').onclick=async()=>{
+ const sel=state.filtered.filter(j=>state.selected.has(j.id));
+ const text=sel.map((j,i)=>{const a=j._arr||{};
+  const acc=[a.car?`車約${Math.round(a.car.min)}分`:null,a.train?`電車約${Math.round(a.train.min)}分(乗換${a.train.transfers}回・${a.train.station}駅徒歩${a.train.walkM}m)`:null,
+   j.bus?`バス${j.bus.stop}${j.bus.distM}m・9時台${j.bus.count9}本`:null].filter(Boolean).join('／');
+  return`■${i+1}. ${j.facility}\n${j.ftype}／${j.pref}${j.city}／シフト:${j.shifts.join('・')}${j.wage?`\n時給${j.wage.min.toLocaleString()}円${j.wage.max?'〜'+j.wage.max.toLocaleString()+'円':''}`:'\n時給は詳細参照'}${acc?'\nアクセス: '+acc:''}`;}).join('\n\n');
+ try{await navigator.clipboard.writeText(text);$('copyMsg').textContent=`${sel.length}件コピーしました`;}
+ catch(e){$('copyMsg').textContent='コピーできませんでした';}
+};
+load().catch(e=>{$('resultCount').textContent='データ読込失敗: '+e.message+'（http.server経由で開いてください）';});
+</script></body></html>
