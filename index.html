@@ -210,7 +210,7 @@ body.detailOpen{padding-bottom:150px}
 <p class="note" style="margin:2px 0">決めた条件が、次に開いたときの最初の表示になります。</p>
 <div class="row"><span id="defaultStatus"></span></div>
 <div class="row"><button class="btn" id="defaultSaveBtn" style="padding:7px 12px">この条件をデフォルトにする</button>
-<button class="ghost" id="defaultApplyBtn">デフォルトに戻す</button><span class="note" id="defaultMsg"></span></div>
+<button class="ghost" id="defaultResetBtn">デフォルトを初期化する</button><span class="note" id="defaultMsg"></span></div>
 <div class="row"><label style="font-size:12px;font-weight:700">移動時間 <b id="maxMinLabel">30分以内</b></label>
 <div class="sliderWrap"><input type="range" id="maxMin" min="0" max="8" step="1" value="3">
 <div class="sliderScale" id="sliderScale"></div></div></div>
@@ -314,7 +314,7 @@ async function load(){
  $('countPillKaigo').textContent=jobs.filter(j=>j.job==='介護').length.toLocaleString();
  $('countPillKango').textContent=jobs.filter(j=>j.job==='看護').length.toLocaleString();
  buildUI();
- applyDefaultCond(false); // 開いたときのデフォルト条件を初期表示にする
+ applyDefaultCond(); // 開いたときのデフォルト条件を初期表示にする
  $('coverageNote').textContent=`バスは停留所1km以内の案件だけ判定します（関東4都県では${meta.bus.kanto.rate1000}%）。`;
  $('dataNote').textContent=`求人${meta.jobs.toLocaleString()}件／Max請求（可能性あり）抽出 ${state.billingStats.jobsExtracted.toLocaleString()}件・施設${state.billingStats.facilitiesExtracted.toLocaleString()}件（表示${state.billingStats.jobsWithMaxBilling.toLocaleString()}件）／バス: 1km内 ${meta.bus.within1000.toLocaleString()}件（警告 ${meta.bus.warnLow.toLocaleString()}・3本以上 ${meta.bus.ok.toLocaleString()}）・未収録 ${meta.bus.unrecorded.toLocaleString()}件／住所修正適用 ${meta.addressFixed}件`;
  apply();
@@ -723,7 +723,7 @@ function renderDefault(){
  const same=SOCore.condEquals(currentCond(),state.defaultCond);
  status.textContent=same?'':'デフォルトと違います';
 }
-function applyDefaultCond(announce=true){
+function applyDefaultCond(){
  if(!state.defaultCond)state.defaultCond=SOCore.loadDefaultCond(localStorage).cond;
  const c=SOCore.condSnapshot(state.defaultCond);
  const idx=TIME_STEPS.indexOf(c.maxMin);
@@ -735,9 +735,15 @@ function applyDefaultCond(announce=true){
  $('empChips').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',state.empTypes.has(b.dataset.e)));
  $('boPeriod').value=c.boPeriod;
  $('sortSel').value=c.sort;
- if(announce){$('defaultMsg').textContent='デフォルトに戻しました';
-  toast('デフォルトの条件に戻しました');}
  apply();
+}
+// デフォルトを初期化する(河添指示 2026-12-12 16:56): 保存済みデフォルトを消去し、
+// 工場出荷時の初期値に戻して画面にも反映する
+function resetDefaultCond(){
+ state.defaultCond=SOCore.resetDefaultCond(localStorage);
+ applyDefaultCond();
+ $('defaultMsg').textContent='デフォルトを初期化しました';
+ toast('デフォルトを初期化しました');
 }
 
 // 詳細条件: 件数の即時更新・選択中条件の要約・一括クリア・下部固定ボタン
@@ -803,7 +809,7 @@ function resetFilters(){
  $('kodawari').querySelectorAll('.chip').forEach(b=>b.classList.remove('on'));
  syncJobUI();syncShiftUI();syncTypeUI();
  clearBase();
- applyDefaultCond(false); // デフォルト表示条件に戻す
+ applyDefaultCond(); // デフォルト表示条件に戻す
  toast('条件を最初の状態に戻しました（デフォルトの条件は消えていません）');
 }
 function clearBase(){
@@ -852,7 +858,7 @@ $('defaultSaveBtn').onclick=()=>{
  $('defaultMsg').textContent='この条件をデフォルトにしました';
  toast('この条件をデフォルトにしました');
  renderDefault();};
-$('defaultApplyBtn').onclick=()=>applyDefaultCond(true);
+$('defaultResetBtn').onclick=resetDefaultCond;
 $('detailToggle').onclick=()=>setDetailOpen(!state.detailOpen);
 $('detailClearBtn').onclick=clearDetailConditions;
 $('detailBarClear').onclick=clearDetailConditions;

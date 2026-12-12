@@ -489,6 +489,16 @@
     storage.setItem(DEFAULT_KEY, JSON.stringify(snap));
     return snap;
   }
+  // デフォルトを初期化する(河添指示 2026-12-12 16:56): 保存済みデフォルトを消去し
+  // 工場出荷時の初期値に戻す。旧・複数保存キーも消さないと次回読み込みで
+  // 移行が再発するため、両キーを消す。戻り値は初期値の条件。
+  function resetDefaultCond(storage) {
+    if (storage && storage.removeItem) {
+      storage.removeItem(DEFAULT_KEY);
+      storage.removeItem(PRESET_KEY);
+    }
+    return condSnapshot(DEFAULTS);
+  }
 
   // --- コピー出力: 本番searchOrderの形式に合わせる(河添指示 2026-12-12) ---
   // 本番形式を土台に、河添指示(2026-12-12)で施設形態の行は載せない。
@@ -812,7 +822,7 @@
     };
   }
 
-  const api = { lineDisplayName, buildLineGraph, convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, DEFAULT_KEY, PRESET_KEY, COND_FIELDS, MODE_VALUES, BO_PERIOD_VALUES, BO_PERIOD_LABELS, boPeriodStartTs, EMP_DEFAULT, SORT_VALUES, SORT_DEFAULT, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, condSnapshot, condEquals, loadDefaultCond, saveDefaultCond };
+  const api = { lineDisplayName, buildLineGraph, convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, DEFAULT_KEY, PRESET_KEY, COND_FIELDS, MODE_VALUES, BO_PERIOD_VALUES, BO_PERIOD_LABELS, boPeriodStartTs, EMP_DEFAULT, SORT_VALUES, SORT_DEFAULT, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, condSnapshot, condEquals, loadDefaultCond, saveDefaultCond, resetDefaultCond };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
