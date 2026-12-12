@@ -214,9 +214,13 @@ body.detailOpen{padding-bottom:150px}
 <div class="row"><label style="font-size:12px;font-weight:700">移動時間 <b id="maxMinLabel">30分以内</b></label>
 <div class="sliderWrap"><input type="range" id="maxMin" min="0" max="8" step="1" value="3">
 <div class="sliderScale" id="sliderScale"></div></div></div>
+<div class="row"><label style="font-size:12px;font-weight:700"><input type="checkbox" id="doorToDoor" checked> ドアドアで計測</label>
+<span class="note">自宅から施設まで全部。外すと駅から駅だけ</span></div>
 <h3 class="saveSubHead">乗り換え・駅から徒歩</h3>
 <div class="row">
 <label style="font-size:12px;font-weight:700">乗り換え回数 <select id="maxTransfers"><option value="">制限なし</option><option value="0">なし</option><option value="1" selected>1回まで</option><option value="2">2回まで</option></select></label>
+</div>
+<div class="row">
 <span style="font-size:12px;font-weight:700">駅から:</span>
 <label style="font-size:12px;font-weight:700"><input type="checkbox" id="near500" checked> 500m以内</label>
 <label style="font-size:12px;font-weight:700"><input type="checkbox" id="near1000" checked> 1km以内</label>
@@ -290,6 +294,8 @@ const state={mode:'integrated',useBus:true,base:null,baseStations:[],candidateSt
 const KODAWARI=[['night','夜勤あり'],['dayOnly','日勤のみ'],['car','車通勤可の可能性あり'],['week3','週3日〜の可能性あり'],['unexp','未経験可の可能性あり'],['junkan','准看受け入れ不可を外す'],['kiso','基礎研修受け入れ不可を外す']];
 const maxMinVal=()=>TIME_STEPS[+$('maxMin').value];
 const walkMaxVal=()=>$('near1000').checked?1000:($('near500').checked?500:null);
+const doorToDoorVal=()=>!$('doorToDoor')||$('doorToDoor').checked;
+const effMin=x=>SOCore.effectiveMinutes(x,doorToDoorVal());
 function toast(msg){$('toastMsg').textContent=msg;$('toast').classList.add('show');
  clearTimeout(toast._t);toast._t=setTimeout(()=>$('toast').classList.remove('show'),2500);}
 async function load(){
@@ -439,10 +445,15 @@ function arrivalOf(j){
  let train=null,trainAlt=null;
  if(state.transit&&j.near&&j.near.length){
   const opts=[];
+  const startCost=new Map(state.baseStations.map(i=>{const d=SOCore.haversineKm(state.base.lat,state.base.lng,state.stations[i].lat,state.stations[i].lng);
+   return[i,d<0.05?0:SOCore.walkMinutes(d)];}));
   for(const[i,m]of j.near){const r=state.transit.ride[i];if(!r)continue;
-   opts.push({min:r.cost+SOCore.walkMinutes(m/1000),transfers:r.transfers,
+   const homeWalkMin=startCost.get(r.origin)??0;
+   const facilityWalkMin=SOCore.walkMinutes(m/1000);
+   opts.push({min:r.cost+facilityWalkMin,rideMin:Math.max(0,r.cost-homeWalkMin),
+    homeWalkMin,facilityWalkMin,transfers:r.transfers,
     station:state.stations[i].name,walkM:m,stationIdx:i});}
-  opts.sort((a,b)=>a.min-b.min);
+  opts.sort((a,b)=>effMin(a)-effMin(b));
   train=opts[0]||null;
   trainAlt=opts.find(o=>train&&o.stationIdx!==train.stationIdx)||null;
  }
@@ -472,13 +483,13 @@ function apply(){
  let list=[];
  for(const j of state.jobs){
   if(!passesCommon(j,startTs,endTs))continue;
-  const arr=arrivalOf(j);j._arr=arr;j._fast=state.base?SOCore.fastest(arr,state.mode,state.useBus):null;
+  const arr=arrivalOf(j);j._arr=arr;j._fast=state.base?SOCore.fastest(arr,state.mode,state.useBus,doorToDoorVal()):null;
   if(state.base){
-   if(!SOCore.reachable(arr,state.mode,maxMin,maxTr,state.useBus))continue;
+   if(!SOCore.reachable(arr,state.mode,maxMin,maxTr,state.useBus,doorToDoorVal()))continue;
    // 駅から徒歩は公共の時に効かせる。バスで時間内に着く案件は駅から遠くても出す
    if(state.mode==='public'&&walkMax!=null){
     const m=arr.train?arr.train.walkM:j.nearM;
-    const busOk=state.useBus&&arr.bus&&arr.bus.min<=maxMin;
+    const busOk=state.useBus&&arr.bus&&effMin(arr.bus)<=maxMin;
     if(!busOk&&(m==null||m>walkMax))continue;
    }
   }
@@ -509,16 +520,16 @@ function routeBadgeHtml(j,arr,fast){
  }
  const t=state.altRoute.has(j.id)&&arr.trainAlt?arr.trainAlt:arr.train;
  const maxTr=$('maxTransfers').value===''?null:+$('maxTransfers').value;
- if(t&&(t.min>maxMinVal()||(maxTr!=null&&t.transfers>maxTr))&&fast&&fast.kind==='car'&&arr.car)
+ if(t&&(effMin(t)>maxMinVal()||(maxTr!=null&&t.transfers>maxTr))&&fast&&fast.kind==='car'&&arr.car)
   return `<span class="badge fast">車 約${Math.round(arr.car.min)}分・${arr.car.roadKm.toFixed(1)}km</span>`;
- if(fast&&fast.kind==='bus'&&arr.bus&&(!t||t.min>maxMinVal()||(maxTr!=null&&t.transfers>maxTr)))
-  return `<span class="badge fast">バス 約${Math.round(arr.bus.min)}分（推定）</span>`;
+ if(fast&&fast.kind==='bus'&&arr.bus&&(!t||effMin(t)>maxMinVal()||(maxTr!=null&&t.transfers>maxTr)))
+  return `<span class="badge fast">バス ${doorToDoorVal()?'ドアドア':''}約${Math.round(effMin(arr.bus))}分（推定）</span>`;
  if(t){
   const route=state.transit?SOCore.routeText(state.transit,t.stationIdx,state.stations):null;
   const walkMin=Math.max(1,Math.round(SOCore.walkMinutes(t.walkM/1000)));
   const walkOnly=state.baseStations.includes(t.stationIdx);
-  if(walkOnly)return `<span class="badge route ${fast&&fast.kind==='train'?'fast':''}">🚶 ${esc(t.station)}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分）</span>`;
-  return `<span class="badge route ${fast&&fast.kind==='train'?'fast':''}">🚃 ${route?esc(route.text)+' ':''}約${Math.round(t.min)}分・乗換${t.transfers===0?'なし':t.transfers+'回'}（${esc(t.station)}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分））</span>`;
+  if(walkOnly)return `<span class="badge route ${fast&&fast.kind==='train'?'fast':''}">🚶 ${doorToDoorVal()?'ドアドア約'+Math.round(t.min)+'分・':''}${esc(t.station)}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分）</span>`;
+  return `<span class="badge route ${fast&&fast.kind==='train'?'fast':''}">🚃 ${route?esc(route.text)+' ':''}${doorToDoorVal()?'ドアドア':'駅から駅'}約${Math.round(effMin(t))}分・乗換${t.transfers===0?'なし':t.transfers+'回'}（${esc(t.station)}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分）${doorToDoorVal()?'含む':'は含みません'}）</span>`;
  }
  if(state.base&&state.mode!=='car')return `<span class="badge unrec">${state.useBus?'電車・バス':'電車'} 到達不可</span>`;
  if(arr.straightKm!=null)return `<span class="badge dist">🛣 ${arr.straightKm.toFixed(1)}km</span>`;
@@ -530,7 +541,7 @@ function cardHtml(j){
  const empCls=j.emp==='紹介予定派遣'?'empTtp':(j.emp==='紹介'?'empIntro':'empDispatch');
  const badges=[];
  const bs=SOCore.busStatus(j.bus);
- if(j.bus)badges.push(`<span class="badge ${bs.danger?'danger':''} ${fast&&fast.kind==='bus'&&!bs.danger?'fast':''}">バス ${esc(j.bus.stop)} ${j.bus.distM}m・${esc(bs.label)}${fast&&fast.kind==='bus'&&arr.bus?'・約'+Math.round(arr.bus.min)+'分(推定)':''}</span>`);
+ if(j.bus)badges.push(`<span class="badge ${bs.danger?'danger':''} ${fast&&fast.kind==='bus'&&!bs.danger?'fast':''}">バス ${esc(j.bus.stop)} ${j.bus.distM}m・${esc(bs.label)}${fast&&fast.kind==='bus'&&arr.bus?'・'+(doorToDoorVal()?'ドアドア':'')+'約'+Math.round(effMin(arr.bus))+'分(推定)':''}</span>`);
  else if(state.base)badges.push(`<span class="badge unrec">バス情報なし</span>`);
  if(j.addrFixed)badges.push(`<span class="badge fix">住所修正済</span>`);
  const ev=[];
@@ -543,7 +554,7 @@ function cardHtml(j){
  const detailOpen=state.expandedDetails.has(j.id);
  if(j._notes===undefined)j._notes=SOCore.extractCandidateNotes(j.clean);
  const alt=arr.trainAlt;
- const altHtml=alt?`<div class="altRow"><label><input type="checkbox" class="altRoute" data-id="${esc(j.id)}" ${state.altRoute.has(j.id)?'checked':''}> 別ルート: ${esc(alt.station)}駅 約${Math.round(alt.min)}分・乗換${alt.transfers===0?'なし':alt.transfers+'回'}（徒歩${alt.walkM.toLocaleString()}m）</label></div>`:'';
+ const altHtml=alt?`<div class="altRow"><label><input type="checkbox" class="altRoute" data-id="${esc(j.id)}" ${state.altRoute.has(j.id)?'checked':''}> 別ルート: ${esc(alt.station)}駅 ${doorToDoorVal()?'ドアドア':'駅から駅'}約${Math.round(effMin(alt))}分・乗換${alt.transfers===0?'なし':alt.transfers+'回'}（徒歩${alt.walkM.toLocaleString()}m）</label></div>`:'';
  return`<article class="card ${checked?'selected':''} " data-id="${esc(j.id)}">
  <div class="cardCheck"><input type="checkbox" class="sel" data-id="${esc(j.id)}" ${checked?'checked':''} aria-label="選択"></div>
  <div class="cardMain">
@@ -605,7 +616,7 @@ function updateNoDataHelp(){
   const eTs=null;
   for(const j of state.jobs){
    if(!passesCommon(j,sTs,eTs))continue;
-   if(SOCore.reachable(arrivalOf(j),state.mode,next,maxTr,state.useBus))n++;
+   if(SOCore.reachable(arrivalOf(j),state.mode,next,maxTr,state.useBus,doorToDoorVal()))n++;
   }
   if(n>0){
    state.noDataWiden=next;
@@ -636,7 +647,7 @@ async function fetchOsrm(){
   const d=await r.json();
   targets.forEach((j,i)=>{const dur=d.durations?.[0]?.[i+1],dist=d.distances?.[0]?.[i+1];
    if(dur!=null)state.osrm.set(j.id,{min:dur/60,roadKm:(dist||0)/1000});});
-  for(const j of state.filtered.slice(0,state.shown)){j._arr=arrivalOf(j);j._fast=SOCore.fastest(j._arr,state.mode,state.useBus);}
+  for(const j of state.filtered.slice(0,state.shown)){j._arr=arrivalOf(j);j._fast=SOCore.fastest(j._arr,state.mode,state.useBus,doorToDoorVal());}
   render();
  }catch(e){}
 }
@@ -703,7 +714,7 @@ function pickSuggest(i){
 // 対象: 移動手段・移動時間・乗り換え・徒歩・雇用形態・BO取得日時(期間)・
 // バスの使用有無・並び替え。職種・住所・シフト・こだわり・路線・乗る駅は入れない)
 function currentCond(){
- return{maxMin:maxMinVal(),
+ return{maxMin:maxMinVal(),doorToDoor:doorToDoorVal(),
   maxTransfers:$('maxTransfers').value===''?null:+$('maxTransfers').value,
   walkMax:walkMaxVal(),
   empTypes:state.empTypes,
@@ -713,7 +724,7 @@ function condText(c){
  const emp=[...c.empTypes].join('・')||'雇用形態なし（0件）';
  const sortName={new:'新しい順',distance:'近い順',billing:'Max請求が高い順'}[c.sort]||c.sort;
  const walk=c.walkMax==null?'徒歩制限なし':'徒歩'+(c.walkMax>=1000?(c.walkMax/1000)+'km':c.walkMax+'m')+'以内';
- return `${c.maxMin}分以内・乗換${c.maxTransfers==null?'制限なし':c.maxTransfers+'回まで'}・${walk}・${emp}・BO${SOCore.BO_PERIOD_LABELS[c.boPeriod]}・${sortName}`;
+ return `${c.maxMin}分以内${c.doorToDoor===false?'（駅から駅）':'（ドアドア）'}・乗換${c.maxTransfers==null?'制限なし':c.maxTransfers+'回まで'}・${walk}・${emp}・BO${SOCore.BO_PERIOD_LABELS[c.boPeriod]}・${sortName}`;
 }
 function renderDefault(){
  const ss=$('saveSummary');
@@ -728,6 +739,7 @@ function applyDefaultCond(){
  const c=SOCore.condSnapshot(state.defaultCond);
  const idx=TIME_STEPS.indexOf(c.maxMin);
  $('maxMin').value=idx>=0?idx:TIME_STEPS.findIndex(t=>t>=c.maxMin);
+ $('doorToDoor').checked=c.doorToDoor!==false;
  $('maxTransfers').value=c.maxTransfers==null?'':String(c.maxTransfers);
  $('near500').checked=c.walkMax!=null&&c.walkMax>=500;
  $('near1000').checked=c.walkMax!=null&&c.walkMax>=1000;
@@ -845,7 +857,7 @@ $('stationCopyBtn').onclick=async()=>{
  if(lines.length)parts.push(`使う路線: ${lines.join('・')}`);
  try{await navigator.clipboard.writeText(parts.join('\n'));toast('駅・路線をコピーしました');}catch(e){}
 };
-for(const id of['maxMin','maxTransfers','sortSel','boPeriod','near500','near1000'])
+for(const id of['maxMin','doorToDoor','maxTransfers','sortSel','boPeriod','near500','near1000'])
  $(id).addEventListener('change',apply);
 $('maxMin').addEventListener('input',()=>{$('maxMinLabel').textContent=maxMinVal()+'分以内';});
 $('quickJobSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -924,8 +936,8 @@ async function copySelected(){
    const route=state.transit?SOCore.routeText(state.transit,t.stationIdx,state.stations):null;
    const walkMin=Math.max(1,Math.round(SOCore.walkMinutes(t.walkM/1000)));
    accessLine=state.baseStations.includes(t.stationIdx)
-    ?`${t.station}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分）`
-    :`${route?route.text+' ':''}約${Math.round(t.min)}分・乗換${t.transfers===0?'なし':t.transfers+'回'}（${t.station}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分））`;
+    ?`${doorToDoorVal()?'ドアドア約'+Math.round(t.min)+'分・':''}${t.station}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分）`
+    :`${route?route.text+' ':''}${doorToDoorVal()?'ドアドア':'駅から駅'}約${Math.round(effMin(t))}分・乗換${t.transfers===0?'なし':t.transfers+'回'}（${t.station}駅から徒歩${t.walkM.toLocaleString()}m（${walkMin}分）${doorToDoorVal()?'含む':'は含みません'}）`;
   }else if(state.base&&a.straightKm!=null){
    accessLine=`自宅から約${a.straightKm.toFixed(1)}km${a.car?`（車約${Math.round(a.car.min)}分）`:''}`;
   }

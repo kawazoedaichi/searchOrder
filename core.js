@@ -6,7 +6,7 @@
   // 「開いたときのデフォルト表示」1つ。初期デフォルトは30分・乗り換え1回・
   // 駅から徒歩1km以内・BO取得日時1年以内。移動手段は車＋公共、雇用形態は
   // 派遣＋紹介予定派遣、バス使う、並び替えは新しい順(現行デフォルト維持)。
-  const DEFAULTS = { mode: 'integrated', maxMin: 30, maxTransfers: 1, walkMax: 1000,
+  const DEFAULTS = { mode: 'integrated', maxMin: 30, doorToDoor: true, maxTransfers: 1, walkMax: 1000,
     empTypes: ['派遣', '紹介予定派遣'], boPeriod: '1y', useBus: true, sort: 'new' };
   // 河添フィードバック(2026-12-12 15:36): 初期デフォルトは職種=介護、シフト=日勤
   const QUICK_DEFAULTS = { job: '介護', shift: '日勤' };
@@ -19,7 +19,7 @@
   // 職種・シフト・住所・こだわり・キーワード・都道府県・路線オン/オフ・乗る駅の選択は入れない
   // (路線は2026-12-12に河添が「保存しちゃダメ」と確定。乗る駅は住所に紐づくため対象外)。
   // 移動手段・バスの使用有無は毎回入れる条件(河添指示 2026-12-12 15:40)で対象外
-  const COND_FIELDS = ['maxMin', 'maxTransfers', 'walkMax',
+  const COND_FIELDS = ['maxMin', 'doorToDoor', 'maxTransfers', 'walkMax',
     'empTypes', 'boPeriod', 'sort'];
   // 移動手段: integrated=車＋公共 / public=公共(電車＋バス) / car=車。
   // 旧保存データの 'train'(電車のみ)は 'public' に読み替える。
@@ -342,27 +342,37 @@
       const rideKm = haversineKm(bs.lat, bs.lng, job.lat, job.lng);
       if (rideKm == null) continue;
       const wait = job.bus.count9 > 0 ? Math.min(30, 60 / job.bus.count9 / 2) : 30;
-      const min = walkMinutes(bs.distM / 1000) + wait + rideKm * 1.3 / 18 * 60 + walkMinutes(job.bus.distM / 1000);
-      if (!best || min < best.min) best = { min, route: shared[0], wait };
+      const homeWalkMin = walkMinutes(bs.distM / 1000);
+      const facilityWalkMin = walkMinutes(job.bus.distM / 1000);
+      const rideMin = wait + rideKm * 1.3 / 18 * 60; // 待ち＋乗車(徒歩を除く)
+      const min = homeWalkMin + rideMin + facilityWalkMin;
+      if (!best || min < best.min) best = { min, rideMin, homeWalkMin, facilityWalkMin, route: shared[0], wait };
     }
     return best;
   }
   // Reachability decision per mode. arrival: {car,train,bus} each null or {min,...}
   // 公共(public)=電車＋バス、車＋公共(integrated)=車＋電車＋バス(河添指示 2026-12-12 15:36)。
   // useBus=false の時はバスを到達手段に入れない。旧モード名 'train' は public 扱い。
-  function reachable(arrival, mode, maxMin, maxTransfers, useBus = true) {
-    const trainOk = arrival.train && arrival.train.min <= maxMin && (maxTransfers == null || arrival.train.transfers <= maxTransfers);
+  // ドアドア計測(河添指示 2026-12-12 17:03): ON=自宅から施設まで全部
+  // (徒歩＋乗車＋乗り換え＋徒歩)。現行判定はもともとこの合計だったため初期値はON。
+  // OFF=駅から駅(乗車＋乗り換えのみ。両端の徒歩を除く)。車はそのままドアドア。
+  function effectiveMinutes(x, doorToDoor = true) {
+    if (!x) return null;
+    return doorToDoor ? x.min : (x.rideMin ?? x.min);
+  }
+  function reachable(arrival, mode, maxMin, maxTransfers, useBus = true, doorToDoor = true) {
+    const trainOk = arrival.train && effectiveMinutes(arrival.train, doorToDoor) <= maxMin && (maxTransfers == null || arrival.train.transfers <= maxTransfers);
     const carOk = arrival.car && arrival.car.min <= maxMin;
-    const busOk = useBus && arrival.bus && arrival.bus.min <= maxMin;
+    const busOk = useBus && arrival.bus && effectiveMinutes(arrival.bus, doorToDoor) <= maxMin;
     if (mode === 'public' || mode === 'train') return !!(trainOk || busOk);
     if (mode === 'car') return !!carOk;
     return !!(carOk || trainOk || busOk); // integrated = 車＋公共
   }
-  function fastest(arrival, mode, useBus = true) {
+  function fastest(arrival, mode, useBus = true, doorToDoor = true) {
     const cands = [];
     if (mode !== 'public' && mode !== 'train' && arrival.car) cands.push({ kind: 'car', min: arrival.car.min });
-    if (mode !== 'car' && arrival.train) cands.push({ kind: 'train', min: arrival.train.min });
-    if (mode !== 'car' && useBus && arrival.bus) cands.push({ kind: 'bus', min: arrival.bus.min });
+    if (mode !== 'car' && arrival.train) cands.push({ kind: 'train', min: effectiveMinutes(arrival.train, doorToDoor) });
+    if (mode !== 'car' && useBus && arrival.bus) cands.push({ kind: 'bus', min: effectiveMinutes(arrival.bus, doorToDoor) });
     if (!cands.length) return null;
     return cands.sort((a, b) => a.min - b.min)[0];
   }
@@ -456,6 +466,7 @@
     }
     return {
       maxMin: cond.maxMin == null ? DEFAULTS.maxMin : cond.maxMin,
+      doorToDoor: cond.doorToDoor == null ? true : !!cond.doorToDoor, // 旧保存データは現行判定=ドアドア
       maxTransfers: cond.maxTransfers ?? null, walkMax: cond.walkMax ?? null,
       empTypes: EMP_ORDER.filter(e => emp.includes(e)),
       boPeriod,
@@ -822,7 +833,7 @@
     };
   }
 
-  const api = { lineDisplayName, buildLineGraph, convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, DEFAULT_KEY, PRESET_KEY, COND_FIELDS, MODE_VALUES, BO_PERIOD_VALUES, BO_PERIOD_LABELS, boPeriodStartTs, EMP_DEFAULT, SORT_VALUES, SORT_DEFAULT, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, condSnapshot, condEquals, loadDefaultCond, saveDefaultCond, resetDefaultCond };
+  const api = { lineDisplayName, buildLineGraph, convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, DEFAULT_KEY, PRESET_KEY, COND_FIELDS, MODE_VALUES, BO_PERIOD_VALUES, BO_PERIOD_LABELS, boPeriodStartTs, EMP_DEFAULT, SORT_VALUES, SORT_DEFAULT, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, effectiveMinutes, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, condSnapshot, condEquals, loadDefaultCond, saveDefaultCond, resetDefaultCond };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
