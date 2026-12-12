@@ -193,26 +193,28 @@ body.detailOpen{padding-bottom:150px}
 </div>
 <div class="condGroup condGroupSave" id="groupSave">
 <button type="button" id="saveToggle" aria-expanded="false" aria-controls="groupSaveBody"><span class="condGroupTitle">保存できる条件</span><span class="saveBadge yes">名前を付けて保存できます</span><span class="saveArrow" id="saveArrow">開く ▼</span></button>
-<p id="saveSummary">移動手段・移動時間・乗り換え回数・駅から徒歩・こだわりを保存できます。タップすると開きます。</p>
+<p id="saveSummary">移動手段・移動時間・乗り換え回数・駅から徒歩・こだわり・雇用形態・移動のくわしい条件・BO取得日時・バスの使用有無・並び替えを保存できます。タップすると開きます。</p>
 <div id="groupSaveBody" hidden>
 <div class="quickRow"><span class="qlabel">保存条件</span>
 <span id="presetList"></span></div>
 <div class="row"><input id="presetName" placeholder="保存する名前（例: 近場重視）" style="flex:1;min-width:140px">
 <button class="btn" id="presetSaveBtn" style="padding:7px 12px">この条件を保存</button><span class="note" id="presetMsg"></span></div>
-<p class="note" id="presetNote" style="margin:2px 0">保存できる条件：移動手段・到達時間・乗り換え・徒歩・こだわり（職種・住所・シフト・路線は保存なし）</p>
+<p class="note" id="presetNote" style="margin:2px 0">保存できる条件：移動手段・移動時間・乗り換え・徒歩・こだわり・雇用形態・移動のくわしい条件・BO取得日時・バスの使用有無・並び替え（職種・住所・シフト・路線は保存なし）</p>
 <div class="quickRow"><span class="qlabel">移動手段</span>
 <span class="seg" id="modeTabs">
 <button data-mode="integrated" class="on">車＋電車（＋バス）統合</button><button data-mode="train">電車のみ</button><button data-mode="car">車のみ</button>
-</span></div>
+</span>
+<label style="font-size:12px;font-weight:700"><input type="checkbox" id="useBus" checked> バスも使う</label>
+<span class="note">統合のときだけ効きます</span></div>
 <div class="row"><label style="font-size:12px;font-weight:700">移動時間 <b id="maxMinLabel">60分以内</b></label>
 <input type="range" id="maxMin" min="0" max="8" step="1" value="5"></div>
 <div class="sliderScale" id="sliderScale"></div>
-<p class="note" style="margin:2px 0">乗り換え回数・駅から徒歩・こだわりも保存できます（下の詳細検索の中）</p>
+<p class="note" style="margin:2px 0">乗り換え回数・駅から徒歩・こだわり・雇用形態・移動のくわしい条件・BO取得日時・並び替えも保存できます（並び替えは下、他は詳細検索の中）</p>
 </div>
 </div>
 <div class="row"><label style="font-size:12px;font-weight:700">並び替え <select id="sortSel" style="max-width:190px">
 <option value="new">▼ BO取得日時が新しい順</option><option value="distance">↑↓ 近い順</option>
-<option value="billing">Max請求（可能性あり）が高い順</option></select></label><span class="saveBadge no">保存されません</span></div>
+<option value="billing">Max請求（可能性あり）が高い順</option></select></label><span class="saveBadge yes">保存できます</span></div>
 <div id="sortNote" hidden><span>住所が未設定なので「近い順」にはできません。今は新しい順で表示しています。</span><button type="button" id="sortNoteBtn">②住所を入れる</button></div>
 <button id="detailToggle" aria-expanded="false"><span id="detailToggleLabel">詳細検索</span><span class="n" id="detailCount">1件適用中</span><span id="detailArrow"> ▼</span></button>
 <div id="detailPanel" hidden>
@@ -233,11 +235,21 @@ body.detailOpen{padding-bottom:150px}
 <h3 class="detailSubHead">こだわり</h3>
 <div class="row" id="kodawari"></div>
 <p class="note">車通勤可・週3日〜・未経験可は、求人の文章から拾った目安なので「可能性あり」です。選ばなくても、その条件に合う案件は出ます。夜勤あり・日勤のみはシフトのデータで決まります。</p>
+<h3 class="detailSubHead">雇用形態</h3>
+<div class="row"><span class="qlabel">雇用形態</span><span id="empChips"></span><span class="note">紹介予定派遣＝働いたあと直接雇用になる形。全部消すと0件になります</span></div>
+<h3 class="detailSubHead">移動のくわしい条件</h3>
+<div class="row"><span style="font-size:12px;font-weight:700">基準地点から直線で:</span>
+<label style="font-size:12px;font-weight:700"><input type="checkbox" id="nearPoint500"> 500m以内</label>
+<label style="font-size:12px;font-weight:700"><input type="checkbox" id="nearPoint1000"> 1km以内</label>
+<label style="font-size:12px;font-weight:700"><input type="checkbox" id="nearPoint2000"> 2km以内</label>
+<span class="note">選んだ距離までが対象です。それより遠い案件は「対象外」と出ます</span></div>
+<h3 class="detailSubHead">BO取得日時</h3>
+<div class="row"><span style="font-size:12px;font-weight:700">BO取得日時：</span>
+<input type="date" id="dateStart"><span>〜</span><input type="date" id="dateEnd"></div>
 <h2 class="detailGroupHead">保存できない条件 <span class="saveBadge no">保存なし（毎回入れる）</span></h2>
 <h3 class="detailSubHead">働き方</h3>
 <div class="row"><span class="qlabel">シフト</span><span id="shiftChips"></span>
 <span class="note">タップするたびに 含む→除く→元に戻る</span></div>
-<div class="row"><span class="qlabel">雇用形態</span><span id="empChips"></span><span class="note">紹介予定派遣＝働いたあと直接雇用になる形</span></div>
 <div class="row"><span class="qlabel">職種</span>
 <button type="button" class="chip" id="jobAllBtn">全職種（その他含む）</button></div>
 <h3 class="detailSubHead">場所</h3>
@@ -250,12 +262,8 @@ body.detailOpen{padding-bottom:150px}
 <h3 class="detailSubHead">施設</h3>
 <div class="row"><span class="qlabel">施設形態</span><span id="typeChips"></span></div>
 <p class="note" id="typeCountNote" style="margin:2px 0"></p>
-<h3 class="detailSubHead">移動のくわしい条件</h3>
-<div class="row"><span style="font-size:12px;font-weight:700">基準地点から直線で:</span>
-<label style="font-size:12px;font-weight:700"><input type="checkbox" id="nearPoint500"> 500m以内</label>
-<label style="font-size:12px;font-weight:700"><input type="checkbox" id="nearPoint1000"> 1km以内</label>
-<label style="font-size:12px;font-weight:700"><input type="checkbox" id="nearPoint2000"> 2km以内</label>
-<span class="note">選んだ距離までが対象です。それより遠い案件は「対象外」と出ます</span></div>
+<h3 class="detailSubHead">乗る駅・路線</h3>
+<p class="note" style="margin:2px 0">乗る駅の選び方と路線を使う／使わないは、住所に合わせるものなので保存されません。</p>
 <div class="row" id="stationCandidates"></div>
 <div class="row" id="stationLines"></div>
 <p class="note" id="stationInfo"></p>
@@ -263,9 +271,6 @@ body.detailOpen{padding-bottom:150px}
 <div class="row"><input id="lineFilter" placeholder="路線名で探す（例: 山手）" style="flex:1;min-width:160px">
 <button class="ghost" id="lineReset">全路線を使う</button><span class="note" id="lineOffCount"></span></div>
 <div id="lineToggles"></div>
-<h3 class="detailSubHead">その他</h3>
-<div class="row"><span style="font-size:12px;font-weight:700">BO取得日時：</span>
-<input type="date" id="dateStart"><span>〜</span><input type="date" id="dateEnd"></div>
 <div class="row"><button type="button" class="linkBtn" id="resetBtn">すべての条件を最初の状態に戻す（住所も消えます）</button></div>
 <p class="note" id="coverageNote"></p>
 </div>
@@ -303,7 +308,7 @@ const TIME_STEPS=[10,15,20,30,45,60,90,120,150];
 const KANTO_PREFS=["東京都","神奈川県","埼玉県","千葉県","茨城県","栃木県","群馬県"];
 const KANSAI_PREFS=["大阪府","兵庫県","京都府","滋賀県","奈良県","和歌山県"];
 const FACILITY_TYPES=SOCore.FACILITY_TYPE_CATEGORIES;
-const state={mode:'integrated',base:null,baseStations:[],candidateStations:[],jobs:[],stations:[],adj:[],stationLines:[],
+const state={mode:'integrated',useBus:true,base:null,baseStations:[],candidateStations:[],jobs:[],stations:[],adj:[],stationLines:[],
  meta:null,busStops:null,filtered:[],shown:100,selected:new Set(),
  kodawari:new Set(),shifts:new Set(),excludedShifts:new Set(),types:new Set(),excludedTypes:new Set(),
  empTypes:new Set(['派遣','紹介予定派遣']),region:'all',pref:'all',excludedPrefs:new Set(),
@@ -560,9 +565,9 @@ function apply(){
  let list=[];
  for(const j of state.jobs){
   if(!passesCommon(j,startTs,endTs))continue;
-  const arr=arrivalOf(j);j._arr=arr;j._fast=state.base?SOCore.fastest(arr,state.mode):null;
+  const arr=arrivalOf(j);j._arr=arr;j._fast=state.base?SOCore.fastest(arr,state.mode,state.useBus):null;
   if(state.base){
-   if(!SOCore.reachable(arr,state.mode,maxMin,maxTr))continue;
+   if(!SOCore.reachable(arr,state.mode,maxMin,maxTr,state.useBus))continue;
    // 駅から徒歩は本番同様、電車のみの時に効かせる
    if(state.mode==='train'&&walkMax!=null){
     const m=arr.train?arr.train.walkM:j.nearM;
@@ -590,7 +595,7 @@ function apply(){
 function updateSummary(){
  const job=state.jobFilter==='both'?'介護＋看護':(state.jobFilter==='all'?'全職種':state.jobFilter);
  const shift=state.shifts.size===0?'日勤＋夜勤':[...state.shifts].join('・');
- const mode={integrated:'車・電車・バス',train:'電車のみ',car:'車のみ'}[state.mode];
+ const mode=state.mode==='integrated'?(state.useBus?'車・電車・バス':'車・電車（バスなし）'):{train:'電車のみ',car:'車のみ'}[state.mode];
  const base=state.base?state.base.label:'住所未設定';
  $('searchSummary').textContent=`${job}／${base}／${shift}／${mode}／${maxMinVal()}分以内で着く／乗換${$('maxTransfers').value===''?'制限なし':$('maxTransfers').value+'回まで'}`;
  // 近い順は住所が無いと効かないことを明示する
@@ -701,7 +706,7 @@ function updateNoDataHelp(){
   const eTs=ev?new Date(ev+'T23:59:59').getTime():null;
   for(const j of state.jobs){
    if(!passesCommon(j,sTs,eTs))continue;
-   if(SOCore.reachable(arrivalOf(j),state.mode,next,maxTr))n++;
+   if(SOCore.reachable(arrivalOf(j),state.mode,next,maxTr,state.useBus))n++;
   }
   if(n>0){
    state.noDataWiden=next;
@@ -797,20 +802,28 @@ function pickSuggest(i){
   setBase(it.lat,it.lng,it.label);
  }
 }
-// 条件プリセット(保存対象: 移動手段・到達時間・乗り換え・徒歩・こだわりのみ)
+// 条件プリセット(保存対象: 移動手段・移動時間・乗り換え・徒歩・こだわり・雇用形態・
+// 移動のくわしい条件(直線距離)・BO取得日時・バスの使用有無・並び替え。職種・住所・シフト・路線・乗る駅は保存しない)
 function currentPresetCond(){
  return{mode:state.mode,maxMin:maxMinVal(),
   maxTransfers:$('maxTransfers').value===''?null:+$('maxTransfers').value,
-  walkMax:walkMaxVal(),kodawari:state.kodawari};
+  walkMax:walkMaxVal(),kodawari:state.kodawari,
+  empTypes:state.empTypes,
+  nearPoint:[500,1000,2000].filter(v=>$('nearPoint'+v).checked),
+  dateStart:$('dateStart').value,dateEnd:$('dateEnd').value,useBus:state.useBus,sort:$('sortSel').value};
 }
 function renderPresets(){
  const el=$('presetList');if(!el)return;
  const ss=$('saveSummary');
- if(ss)ss.textContent=`移動手段・移動時間・乗り換え回数・駅から徒歩・こだわりを保存できます（保存済み${state.presets.length}件）。${state.saveOpen?'タップすると畳みます。':'タップすると開きます。'}`;
+ if(ss)ss.textContent=`移動手段・移動時間・乗り換え回数・駅から徒歩・こだわり・雇用形態・移動のくわしい条件・BO取得日時・バスの使用有無・並び替えを保存できます（保存済み${state.presets.length}件）。${state.saveOpen?'タップすると畳みます。':'タップすると開きます。'}`;
  const note=$('presetNote');
  if(note){const c=currentPresetCond();
   const modeName={integrated:'車＋電車（＋バス）統合',train:'電車のみ',car:'車のみ'}[c.mode]||c.mode;
-  note.textContent=`保存できる条件（今の値）：移動手段=${modeName}／かかる時間${c.maxMin}分以内／乗り換え${c.maxTransfers==null?'制限なし':c.maxTransfers+'回まで'}／駅から徒歩${c.walkMax==null?'制限なし':c.walkMax+'m以内'}（電車のみ）／こだわり${c.kodawari?c.kodawari.size:0}件（職種・住所・シフト・路線は保存なし）`;}
+  const emp=[...c.empTypes].join('・')||'なし（0件になります）';
+  const near=c.nearPoint.length?'直線'+c.nearPoint.map(v=>v>=1000?(v/1000)+'km':v+'m').join('・')+'以内':'制限なし';
+  const bo=(c.dateStart||c.dateEnd)?`${c.dateStart||'最初'}〜${c.dateEnd||'今日'}`:'制限なし';
+  const sortName={new:'BO取得日時が新しい順',distance:'近い順',billing:'Max請求（可能性あり）が高い順'}[c.sort]||c.sort;
+  note.textContent=`保存できる条件（今の値）：移動手段=${modeName}／かかる時間${c.maxMin}分以内／乗り換え${c.maxTransfers==null?'制限なし':c.maxTransfers+'回まで'}／駅から徒歩${c.walkMax==null?'制限なし':c.walkMax+'m以内'}（電車のみ）／こだわり${c.kodawari?c.kodawari.size:0}件／雇用形態=${emp}／移動のくわしい条件=${near}／BO取得日時=${bo}／バス=${c.useBus?'使う':'使わない'}／並び替え=${sortName}（職種・住所・シフト・路線は保存なし）`;}
  if(!state.presets.length){el.innerHTML='<span class="note">まだ保存した条件はありません</span>';return;}
  const cur=currentPresetCond();
  el.innerHTML=state.presets.map(p=>{
@@ -831,7 +844,7 @@ function renderPresets(){
 }
 function applyPreset(name){
  const p=state.presets.find(x=>x.name===name);if(!p)return;
- const c=p.cond;
+ const c=SOCore.presetSnapshot(p.cond); // 旧保存データは追加項目をデフォルト補完
  state.mode=c.mode;
  $('modeTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.mode===c.mode));
  const idx=TIME_STEPS.indexOf(c.maxMin);
@@ -841,6 +854,12 @@ function applyPreset(name){
  $('near1000').checked=c.walkMax!=null&&c.walkMax>=1000;
  state.kodawari=new Set(c.kodawari||[]);
  $('kodawari').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',state.kodawari.has(b.dataset.k)));
+ state.empTypes=new Set(c.empTypes);
+ $('empChips').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',state.empTypes.has(b.dataset.e)));
+ for(const v of[500,1000,2000])$('nearPoint'+v).checked=c.nearPoint.includes(v);
+ $('dateStart').value=c.dateStart;$('dateEnd').value=c.dateEnd;
+ state.useBus=c.useBus;$('useBus').checked=c.useBus;
+ $('sortSel').value=c.sort;
  state.activePreset=name;
  $('presetMsg').textContent=`「${name}」を適用しました（職種・住所・シフト・路線は変更していません）`;
  toast(`保存条件「${name}」を適用しました`);
@@ -880,6 +899,8 @@ function detailSummaryItems(){
   clear:()=>{state.excludedPrefs.delete(x);renderPrefPills();}});
  for(const x of state.types)items.push({label:'施設形態: '+x,clear:()=>{state.types.delete(x);syncTypeUI();}});
  for(const x of state.excludedTypes)items.push({label:'施設形態除く: '+x,clear:()=>{state.excludedTypes.delete(x);syncTypeUI();}});
+ if(!state.useBus)items.push({label:'バスを使わない',
+  clear:()=>{state.useBus=true;$('useBus').checked=true;}});
  const pt=pointThresholdM();
  if(pt!=null)items.push({label:'基準地点から直線'+(pt>=1000?(pt/1000)+'km':pt+'m')+'以内',
   clear:()=>{$('nearPoint500').checked=$('nearPoint1000').checked=$('nearPoint2000').checked=false;}});
@@ -960,7 +981,7 @@ function resetFilters(){
  state.jobFilter='both';state.shifts.clear();state.excludedShifts.clear();
  state.types.clear();state.excludedTypes.clear();state.kodawari.clear();
  state.empTypes=new Set(['派遣','紹介予定派遣']);
- state.mode='integrated';state.disabledLines.clear();state.activePreset=null;
+ state.mode='integrated';state.useBus=true;$('useBus').checked=true;state.disabledLines.clear();state.activePreset=null;
  state.selected.clear();state.expandedDetails.clear();state.altRoute.clear();
  $('dateStart').value='';$('dateEnd').value='';
  $('maxMin').value=TIME_STEPS.indexOf(60);$('maxTransfers').value='1';
@@ -995,6 +1016,7 @@ document.addEventListener('click',e=>{
 $('modeTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
  state.mode=b.dataset.mode;
  $('modeTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));apply();});
+$('useBus').addEventListener('change',()=>{state.useBus=$('useBus').checked;apply();});
 for(const id of['maxMin','maxTransfers','sortSel','dateStart','dateEnd','near500','near1000','nearPoint500','nearPoint1000','nearPoint2000'])
  $(id).addEventListener('change',apply);
 $('maxMin').addEventListener('input',()=>{$('maxMinLabel').textContent=maxMinVal()+'分以内';});

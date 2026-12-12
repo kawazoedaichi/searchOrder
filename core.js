@@ -8,9 +8,19 @@
   const QUICK_DEFAULTS = { job: 'both', shift: 'both' }; // both=介護+看護 / 日勤+夜勤(フィルタなし)
   // プリセット保存キー(試作専用。本番searchOrderの設定キーと衝突させない)
   const PRESET_KEY = 'searchorder_renewal_proto_presets_v1';
-  // 保存対象は到達系の一部のみ(河添補足・訂正 2026-12-12 12:29)。
-  // 職種・シフト・住所・キーワード・都道府県・雇用形態・路線オン/オフは保存しない。
-  const PRESET_FIELDS = ['mode', 'maxMin', 'maxTransfers', 'walkMax', 'kodawari'];
+  // 保存対象(河添指示 2026-12-12 15:02・15:05で追加): 移動手段・移動時間・乗り換え回数・
+  // 駅から徒歩・こだわり・雇用形態・移動のくわしい条件(基準地点から直線距離)・BO取得日時・
+  // バスの使用有無・並び替え。
+  // 職種・シフト・住所・キーワード・都道府県・路線オン/オフ・乗る駅の選択は保存しない
+  // (路線は2026-12-12に河添が「保存しちゃダメ」と確定。乗る駅は住所に紐づくため対象外)。
+  const PRESET_FIELDS = ['mode', 'maxMin', 'maxTransfers', 'walkMax', 'kodawari',
+    'empTypes', 'nearPoint', 'dateStart', 'dateEnd', 'useBus', 'sort'];
+  // 並び替えの選択肢(画面のセレクトと一致)。旧保存データ・不正値はデフォルトの新しい順。
+  const PRESET_SORT_VALUES = ['new', 'distance', 'billing'];
+  const PRESET_SORT_DEFAULT = 'new';
+  const PRESET_EMP_DEFAULT = ['派遣', '紹介予定派遣'];
+  const PRESET_EMP_ORDER = ['派遣', '紹介予定派遣', '紹介'];
+  const PRESET_NEAR_POINT_VALUES = [500, 1000, 2000];
   function haversineKm(aLat, aLng, bLat, bLng) {
     if ([aLat, aLng, bLat, bLng].some(v => v == null || !isFinite(v))) return null;
     const dLat = (bLat - aLat) * Math.PI / 180, dLng = (bLng - aLng) * Math.PI / 180;
@@ -239,19 +249,20 @@
     return best;
   }
   // Reachability decision per mode. arrival: {car,train,bus} each null or {min,...}
-  function reachable(arrival, mode, maxMin, maxTransfers) {
+  // useBus=false の時は統合モードでもバスを到達手段に入れない(河添指示 2026-12-12 15:03)
+  function reachable(arrival, mode, maxMin, maxTransfers, useBus = true) {
     const trainOk = arrival.train && arrival.train.min <= maxMin && (maxTransfers == null || arrival.train.transfers <= maxTransfers);
     const carOk = arrival.car && arrival.car.min <= maxMin;
-    const busOk = arrival.bus && arrival.bus.min <= maxMin;
+    const busOk = useBus && arrival.bus && arrival.bus.min <= maxMin;
     if (mode === 'train') return !!trainOk;
     if (mode === 'car') return !!carOk;
     return !!(carOk || trainOk || busOk); // integrated
   }
-  function fastest(arrival, mode) {
+  function fastest(arrival, mode, useBus = true) {
     const cands = [];
     if (mode !== 'train' && arrival.car) cands.push({ kind: 'car', min: arrival.car.min });
     if (mode !== 'car' && arrival.train) cands.push({ kind: 'train', min: arrival.train.min });
-    if (mode === 'integrated' && arrival.bus) cands.push({ kind: 'bus', min: arrival.bus.min });
+    if (mode === 'integrated' && useBus && arrival.bus) cands.push({ kind: 'bus', min: arrival.bus.min });
     if (!cands.length) return null;
     return cands.sort((a, b) => a.min - b.min)[0];
   }
@@ -326,12 +337,22 @@
     return [...pre.sort(byCount), ...part.sort(byCount)].slice(0, limit)
       .map(e => ({ ...e, match: pre.includes(e) ? 'prefix' : 'partial' }));
   }
-  // --- 条件プリセット(到達系の一部のみ保存) ---
+  // --- 条件プリセット(保存対象はPRESET_FIELDSのみ) ---
+  // 旧保存データ(追加項目なし)も読めるよう、無い項目はデフォルトで補完する。
+  // 雇用形態は「全部OFF(空)」も有効な保存値なので、未設定(undefined)と区別する。
   function presetSnapshot(cond) {
+    cond = cond || {};
+    const emp = cond.empTypes == null ? PRESET_EMP_DEFAULT : [...cond.empTypes];
+    const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
     return {
       mode: cond.mode, maxMin: cond.maxMin,
       maxTransfers: cond.maxTransfers ?? null, walkMax: cond.walkMax ?? null,
       kodawari: [...(cond.kodawari || [])].sort(),
+      empTypes: PRESET_EMP_ORDER.filter(e => emp.includes(e)),
+      nearPoint: PRESET_NEAR_POINT_VALUES.filter(v => [...(cond.nearPoint || [])].map(Number).includes(v)),
+      dateStart: date(cond.dateStart), dateEnd: date(cond.dateEnd),
+      useBus: cond.useBus == null ? true : !!cond.useBus,
+      sort: PRESET_SORT_VALUES.includes(cond.sort) ? cond.sort : PRESET_SORT_DEFAULT,
     };
   }
   function presetEquals(a, b) {
@@ -344,7 +365,10 @@
     try {
       const raw = storage.getItem(PRESET_KEY);
       const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr.filter(p => p && p.name && p.cond) : [];
+      if (!Array.isArray(arr)) return [];
+      // 旧形式の保存データは追加項目をデフォルト補完して返す(壊れない)
+      return arr.filter(p => p && p.name && p.cond)
+        .map(p => ({ ...p, cond: presetSnapshot(p.cond) }));
     } catch (e) { return []; }
   }
   function savePreset(storage, name, cond) {
@@ -679,7 +703,7 @@
     };
   }
 
-  const api = { convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, PRESET_KEY, PRESET_FIELDS, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, presetSnapshot, presetEquals, loadPresets, savePreset, deletePreset };
+  const api = { convertJobs, billingTextOf, DEFAULTS, QUICK_DEFAULTS, PRESET_KEY, PRESET_FIELDS, PRESET_EMP_DEFAULT, PRESET_SORT_VALUES, PRESET_SORT_DEFAULT, FMT_KEY, FMT_PROD_KEY, FMT_DEFAULTS, loadFmtSettings, saveFmtSettings, FACILITY_TYPE_CATEGORIES, facilityTypeCategories, facilityTypeCategory, matchesFacilityTypes, facilityTypeCounts, extractCandidateNotes, extractWorkHoursSummary, buildCopyText, countDetailApplied, haversineKm, walkMinutes, carEstimate, normalizeText, extractBilling, buildMaxBilling, parseWeekDays, chipInfo, dijkstra, routeText, busStatus, busEstimate, reachable, fastest, sortJobs, suggestStations, buildAddressIndex, suggestAddresses, presetSnapshot, presetEquals, loadPresets, savePreset, deletePreset };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
