@@ -159,6 +159,25 @@ body.detailOpen{padding-bottom:150px}
 #sortNoteBtn{flex:none;padding:5px 10px;background:#fff;color:#92400e;border:1px solid #f59e0b;border-radius:999px;font-size:12px;font-weight:900;cursor:pointer}
 @media(max-width:640px){.dbar{gap:6px;padding:8px}#detailBarClear{padding:11px 8px}#detailCopyBtn{padding:11px 8px;font-size:12px}#detailViewBtn{font-size:14px;padding:12px 6px}}
 @media(max-width:640px){.seg button{padding:6px 9px;font-size:12px}.qlabel{min-width:44px}}
+/* 画面全体の区分け統一 (河添 2026-12-12 18:12): 毎回入れる=青 / 詳細条件=濃灰 / デフォルト=緑 / 毎回選ぶ=橙。結果は枠付き件数バーで分ける */
+#groupOnce{border:2px solid #2563eb;background:#eff6ff;border-radius:12px;padding:0 10px 10px;margin:6px 0 14px}
+h2.groupHead{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:900;letter-spacing:.01em;color:#fff;margin:0 -10px 10px;padding:10px 12px;line-height:1.25;border-radius:10px 10px 0 0}
+h2.groupHead::before{content:"";flex:none;width:6px;align-self:stretch;min-height:22px;border-radius:3px;background:rgba(255,255,255,.95)}
+h2.groupHeadOnce{background:#2563eb}
+#groupOnce .seg{border-color:#2563eb}
+#groupOnce .seg button{color:#2563eb}
+#groupOnce .seg button.on{background:#2563eb;color:#fff}
+#groupOnce button.btn{background:#2563eb}
+#groupOnce #baseLabel{color:#1d4ed8;background:#dbeafe}
+#groupOnce .railLine input{accent-color:#2563eb}
+#groupSave{border:2px solid #334155;background:#f8fafc;border-radius:12px;padding:0 10px 10px;margin:0 0 6px}
+#detailToggle{margin:0 -10px;padding:10px 12px;width:calc(100% + 20px);background:#334155;border-radius:10px 10px 0 0;color:#fff}
+#detailToggle .condGroupTitle{font-size:17px;font-weight:900;color:#fff;letter-spacing:.01em;flex:1;min-width:0}
+#detailToggle .n{background:#fff;color:#334155;font-weight:900;white-space:nowrap;flex:none}
+#detailToggle .saveArrow{color:#fff}
+#saveSummary{margin-top:6px}
+.resultRow{background:#fff;border:2px solid #334155;border-radius:12px;padding:9px 12px;margin:14px 0 8px}
+#resultCount{font-size:16px;font-weight:900;color:#101824}
 </style></head><body>
 <header><div class="hbar"><h1>案件検索</h1><span id="totalHeaderCount">読込中...</span>
 <button type="button" class="hbtn" id="fmtToggle">⚙ コピー文の設定</button>
@@ -175,7 +194,7 @@ body.detailOpen{padding-bottom:150px}
 <div class="wrap">
 <div class="panel" id="searchPanel">
 <div class="condGroup condGroupOnce" id="groupOnce">
-<div class="condGroupHead"><span class="condGroupTitle">毎回入れる条件</span></div>
+<h2 class="groupHead groupHeadOnce">毎回入れる条件</h2>
 <div class="quickRow"><span class="qlabel">①職種</span>
 <span class="seg" id="quickJobSeg">
 <button data-job="介護" class="on">介護 <span class="n" id="countPillKaigo"></span></button><button data-job="看護">看護 <span class="n" id="countPillKango"></span></button><button data-job="both">介護＋看護</button>
