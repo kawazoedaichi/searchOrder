@@ -52,8 +52,14 @@ button.ghost{background:#fff;color:#374151;border:1px solid #d1d5db;border-radiu
 .saveBadge{font-size:10px;font-weight:800;border-radius:999px;padding:1px 7px;white-space:nowrap}
 .saveBadge.yes{background:#dcf2e6;color:#0a7d4f;border:1px solid #9fd8bb}
 .saveBadge.no{background:#f1f1f1;color:#6b7280;border:1px solid #d1d5db}
-#detailPanel h2.detailGroupHead{display:flex;align-items:center;gap:6px;font-size:13px;margin:12px 0 4px;padding-top:8px;border-top:1px dashed #d1d5db}
-#detailPanel h2.detailGroupHead:first-child{margin-top:4px;padding-top:0;border-top:0}
+/* 区分見出しを目立たせる (河添 2026-12-12 17:38): 色帯＋太字＋区分ごとの背景で境目を明確に */
+#detailPanel .detailGroup{border:2px solid;border-radius:12px;padding:0 10px 10px;margin:14px 0 0;overflow:hidden}
+#detailPanel .detailGroupDefault{background:#eefaf3;border-color:#0a7d4f}
+#detailPanel .detailGroupEvery{background:#fff7ed;border-color:#ea580c}
+#detailPanel h2.detailGroupHead{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:900;letter-spacing:.01em;color:#fff;margin:0 -10px 10px;padding:10px 12px;line-height:1.25}
+#detailPanel h2.detailGroupHead::before{content:"";flex:none;width:6px;align-self:stretch;min-height:22px;border-radius:3px;background:rgba(255,255,255,.95)}
+#detailPanel .detailGroupDefault h2.detailGroupHead{background:#0a7d4f}
+#detailPanel .detailGroupEvery h2.detailGroupHead{background:#ea580c}
 .chip{padding:7px 10px}
 .sliderScale span{padding:4px 2px}
 .chip{border:1px solid var(--line);background:#f0f4f4;color:#344050;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px;font-weight:600}
@@ -133,6 +139,7 @@ input[type=range]{flex:1;min-width:110px;padding:0}
 .sumChip{display:inline-flex;align-items:center;gap:4px;background:#e6f4ec;border:1px solid #9fd8bb;color:#065f46;border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;font-weight:700}
 .sumChip button{border:0;background:#fff;border-radius:50%;width:19px;height:19px;cursor:pointer;color:#666;line-height:1;font-size:12px}
 #detailPanel h3.detailSubHead,#groupSave h3.saveSubHead{font-size:12px;font-weight:900;color:#374151;margin:10px 0 3px;padding-left:7px;border-left:4px solid var(--blue)}
+#detailPanel .detailGroupEvery h3.detailSubHead{border-left-color:#ea580c}
 #kodawari .chip{padding:9px 12px;font-size:13px;border-radius:999px}
 #kodawari .chip.on::before{content:'✓ ';font-weight:900}
 #detailBar{position:fixed;bottom:0;left:0;right:0;z-index:55;background:rgba(255,255,255,.98);border-top:1px solid #bbf7d0;box-shadow:0 -3px 14px rgba(0,0,0,.12)}
@@ -206,7 +213,7 @@ body.detailOpen{padding-bottom:150px}
 <button type="button" class="ghost" id="detailClearBtn">毎回選ぶ条件をクリア</button></div>
 <div id="detailSummaryChips"></div>
 </div>
-<h2 class="detailGroupHead">デフォルトにできる条件</h2>
+<section class="detailGroup detailGroupDefault"><h2 class="detailGroupHead">デフォルトにできる条件</h2>
 <p class="note" style="margin:2px 0">決めた条件が、次に開いたときの最初の表示になります。</p>
 <div class="row"><span id="defaultStatus"></span></div>
 <div class="row"><button class="btn" id="defaultSaveBtn" style="padding:7px 12px">この条件をデフォルトにする</button>
@@ -233,7 +240,8 @@ body.detailOpen{padding-bottom:150px}
 <option value="new">▼ BO取得日時が新しい順</option><option value="distance">↑↓ 近い順</option>
 <option value="billing">Max請求（可能性あり）が高い順</option></select></label></div>
 <div id="sortNote" hidden><span>住所が未設定なので「近い順」にはできません。今は新しい順で表示しています。</span><button type="button" id="sortNoteBtn">②住所を入れる</button></div>
-<h2 class="detailGroupHead">毎回選ぶ条件</h2>
+</section>
+<section class="detailGroup detailGroupEvery"><h2 class="detailGroupHead">毎回選ぶ条件</h2>
 <h3 class="detailSubHead">こだわり</h3>
 <div class="row" id="kodawari"></div>
 <p class="note">「可能性あり」は求人の文章から拾った目安です。「受け入れ不可を外す」は、はっきり書いてある案件だけ外します。</p>
@@ -243,6 +251,7 @@ body.detailOpen{padding-bottom:150px}
 <p class="note" id="typeCountNote" style="margin:2px 0"></p>
 <div class="row"><button type="button" class="linkBtn" id="resetBtn">すべての条件を最初の状態に戻す（住所も消えます）</button></div>
 <p class="note" id="coverageNote"></p>
+</section>
 </div>
 </div>
 </div>
