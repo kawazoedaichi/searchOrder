@@ -37,9 +37,6 @@ button.ghost{background:#fff;color:#374151;border:1px solid #d1d5db;border-radiu
 .sgKind.addr{background:#fdf0e3;color:var(--amber)}.sgSub{color:var(--mut);font-size:12px}
 #baseLabel{display:none;font-size:11px;color:var(--blue);background:#e6f4ec;padding:4px 8px;border-radius:7px;margin:4px 0}
 #baseLabel.show{display:block}
-#searchSummaryRow{display:flex;align-items:center;gap:8px}
-#searchSummary{flex:1;min-width:0;font-size:12px;font-weight:700;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#searchToggle{flex:none;padding:5px 12px;border-radius:999px;border:1px solid var(--blue);background:#fff;color:var(--blue);font-weight:800;font-size:12px;cursor:pointer}
 #defaultStatus{font-size:12px;font-weight:800;color:#065f46}
 #railPicker{border-top:1px dashed #d1d5db;margin-top:6px;padding-top:6px}
 #railPicker[hidden]{display:none}
@@ -170,9 +167,6 @@ body.detailOpen{padding-bottom:150px}
 </header>
 <div class="wrap">
 <div class="panel" id="searchPanel">
-<div id="searchSummaryRow"><span id="searchSummary">読み込み中…</span>
-<button type="button" id="searchToggle" aria-expanded="true">条件を畳む ▲</button></div>
-<div id="searchBody">
 <div class="condGroup condGroupOnce" id="groupOnce">
 <div class="condGroupHead"><span class="condGroupTitle">毎回入れる条件</span></div>
 <div class="quickRow"><span class="qlabel">①職種</span>
@@ -248,7 +242,6 @@ body.detailOpen{padding-bottom:150px}
 </div>
 </div>
 </div>
-</div>
 <div class="resultRow"><span id="resultCount">読み込み中…</span><span id="loadMoreInfo"></span></div>
 <div id="list"></div>
 <div id="noDataView" hidden><div style="font-size:32px">🔍</div>
@@ -291,7 +284,7 @@ const state={mode:'integrated',useBus:true,base:null,baseStations:[],candidateSt
  kodawari:new Set(),shifts:new Set([SOCore.QUICK_DEFAULTS.shift]),types:new Set(),excludedTypes:new Set(),
  empTypes:new Set(['派遣','紹介予定派遣']),
  transit:null,baseBusStops:[],osrm:new Map(),
- disabledLines:new Set(),graphLines:[],detailOpen:false,searchOpen:true,
+ disabledLines:new Set(),graphLines:[],detailOpen:false,
  jobFilter:SOCore.QUICK_DEFAULTS.job,addrIndex:[],defaultCond:null,billingStats:null,
  expandedDetails:new Set(),altRoute:new Set(),fmt:SOCore.loadFmtSettings(localStorage),noDataWiden:null};
 const KODAWARI=[['night','夜勤あり'],['dayOnly','日勤のみ'],['car','車通勤可の可能性あり'],['week3','週3日〜の可能性あり'],['unexp','未経験可の可能性あり'],['junkan','准看受け入れ不可を外す'],['kiso','基礎研修受け入れ不可を外す']];
@@ -417,8 +410,7 @@ function setBase(lat,lng,label,stationIdxs){
  bl.textContent=`基準地点: ${label}（乗る駅の候補: ${state.baseStations.map(i=>state.stations[i].name+'駅').join('・')||'なし'}）`;
  bl.classList.add('show');
  computeTransit();computeBaseBus();renderStationUI();apply();
- setSearchOpen(false); // 検索実行後は条件を畳んで案件をすぐ見せる
- window.scrollTo({top:0,behavior:'smooth'});
+ // 住所を入れても畳まない・画面を飛ばさない(河添 2026-12-12 16:47)
 }
 function computeTransit(){
  if(!state.base||!state.baseStations.length){state.transit=null;return;}
@@ -506,11 +498,6 @@ function apply(){
  renderDefault();updateSummary();render();updateDetailUI();fetchOsrm();
 }
 function updateSummary(){
- const job=state.jobFilter==='both'?'介護＋看護':(state.jobFilter==='all'?'全職種':state.jobFilter);
- const shift=state.shifts.size===0?'日勤＋夜勤':[...state.shifts].join('・');
- const mode=state.mode==='integrated'?(state.useBus?'車＋公共':'車＋公共（バスなし）'):state.mode==='public'?(state.useBus?'公共（電車＋バス）':'公共（電車のみ）'):'車';
- const base=state.base?state.base.label:'住所未設定';
- $('searchSummary').textContent=`${job}／${base}／${shift}／${mode}／${maxMinVal()}分以内で着く／乗換${$('maxTransfers').value===''?'制限なし':$('maxTransfers').value+'回まで'}`;
  // 近い順は住所が無いと効かないことを明示する
  $('sortNote').hidden=!($('sortSel').value==='distance'&&!state.base);
 }
@@ -807,12 +794,6 @@ function setDetailOpen(open){
  renderDefault();
  if(open)updateDetailUI();
 }
-function setSearchOpen(open){
- state.searchOpen=open;
- $('searchBody').hidden=!open;
- $('searchToggle').textContent=open?'条件を畳む ▲':'条件を開く ▼';
- $('searchToggle').setAttribute('aria-expanded',String(open));
-}
 function resetFilters(){
  state.jobFilter=SOCore.QUICK_DEFAULTS.job;
  state.shifts=new Set([SOCore.QUICK_DEFAULTS.shift]);
@@ -833,8 +814,7 @@ function clearBase(){
  renderStationUI();
 }
 // events
-$('searchToggle').onclick=()=>setSearchOpen(!state.searchOpen);
-$('sortNoteBtn').onclick=()=>{setSearchOpen(true);$('baseInput').scrollIntoView({behavior:'smooth',block:'center'});$('baseInput').focus();};
+$('sortNoteBtn').onclick=()=>{$('baseInput').scrollIntoView({behavior:'smooth',block:'center'});$('baseInput').focus();};
 function syncPopAria(){$('fmtToggle').setAttribute('aria-expanded',String(!$('fmtPanel').hidden));
  $('csvToggle').setAttribute('aria-expanded',String(!$('csvPanel').hidden));}
 $('fmtToggle').onclick=()=>{$('fmtPanel').hidden=!$('fmtPanel').hidden;$('csvPanel').hidden=true;syncPopAria();};
@@ -960,8 +940,7 @@ async function copySelected(){
 $('copyBtn').onclick=copySelected;
 $('detailCopyBtn').onclick=copySelected;
 load().catch(e=>{
- $('resultCount').textContent='データを読み込めませんでした';
+ $('resultCount').textContent='データを読み込めませんでした。通信の状態を確かめて、ページを再読み込みしてください';
  $('totalHeaderCount').textContent='読込失敗';
- $('searchSummary').textContent='通信の状態を確かめて、ページを再読み込みしてください';
  toast('データを読み込めませんでした。再読み込みしてください');});
 </script></body></html>
